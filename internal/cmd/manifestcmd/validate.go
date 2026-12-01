@@ -223,6 +223,16 @@ func emitSuccess(stdout, stderr io.Writer, path string, m *manifest.Manifest, ch
 		}
 		fmt.Fprintf(stdout, "  %d services: %s\n", len(services), join(labels, ", "))
 	}
+	if p := m.AppProfile; p.NameSet || p.IconSet {
+		var parts []string
+		if p.NameSet {
+			parts = append(parts, fmt.Sprintf("name %q", p.Name))
+		}
+		if p.IconSet {
+			parts = append(parts, "icon ./"+p.Icon)
+		}
+		fmt.Fprintf(stdout, "  app:        %s (a deploy sets these; they can then be changed only in dibbla.yaml)\n", join(parts, ", "))
+	}
 	if validateTargetEnv != "" {
 		fmt.Fprintf(stdout, "  target env: %s (env-aware resolution runs server-side; use 'dibbla preview')\n", validateTargetEnv)
 	}

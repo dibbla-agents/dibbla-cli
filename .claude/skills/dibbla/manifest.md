@@ -48,6 +48,8 @@ Local validation (`dibbla manifest validate`) runs steps 1 only. Server preview 
 
 ```yaml
 version: 1                       # required; only 1 is supported today
+name: Customer portal            # optional; the app's App name — locks it to dibbla.yaml (below)
+icon: ./assets/icon.png          # optional; the app's App icon, a picture in the source (below)
 services:                        # required; at least one entry
   web:
     build: ./web
@@ -70,6 +72,32 @@ support:                         # optional; per-app end-user tickets (P-0024)
 ```
 
 Reserved top-level keys (rejected today, kept for future versions): `volumes:`, `networks:`, `secrets:`, `cron:`, `init:`. Use the per-service equivalents instead.
+
+### `name:` and `icon:` — the app's name and icon
+
+`name:` is the app's **App name** (shown in the app list, on the app card, in
+the app's header and on its sign-in page instead of the alias) and `icon:` its
+**App icon**. They belong to the app, never to one service, also in a
+manifest with many services.
+
+- **`name:`** — text, up to 80 characters, no line breaks or other control
+  characters. Not unique; the alias stays the app's address.
+- **`icon:`** — a path relative to `dibbla.yaml`, inside the folder you
+  deploy, to a **PNG, JPEG or WebP** picture of at most **1 MB** and at least
+  **64 × 64** pixels. **Never SVG.** Dibbla stores it as a square at fixed
+  sizes.
+
+**`dibbla.yaml` wins.** When the deploy has rolled out, a key that is present
+sets the field and **locks** it: the web interface shows it as set in
+`dibbla.yaml`, and `dibbla apps update`, the API and the connector refuse to
+change it. Change it in `dibbla.yaml` and deploy. **Remove the key** and deploy,
+and the field is unlocked again — it keeps its last value and can be changed
+anywhere. A deploy that fails, or one waiting for approval, changes neither.
+
+`dibbla manifest validate` and `dibbla preview` refuse, with the path `name`
+or `icon`: an empty or too long name, an icon path outside the source, an SVG
+or other file type, a missing file, a file over 1 MB (and, on the server, a
+picture smaller than 64 × 64). A deploy refuses the same before it builds.
 
 ### `support:` — per-app end-user tickets
 

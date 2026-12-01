@@ -53,6 +53,8 @@ type Manifest struct {
 	Version  int                 `yaml:"version"`
 	Services map[string]*Service `yaml:"services"`
 	Support  *Support            `yaml:"support,omitempty"`
+	// AppProfile is top-level name: and icon: (the app's name and icon).
+	AppProfile AppProfile `yaml:"-"`
 }
 
 // Support is the per-app ticket block (P-0024): opting the app into the
@@ -192,7 +194,14 @@ func ParseAndValidate(path string) (*Manifest, error) {
 	if err != nil {
 		return nil, &Error{Code: ErrCodeManifestInvalid, Detail: err.Error()}
 	}
-	return ParseAndValidateBytes(data)
+	m, err := ParseAndValidateBytes(data)
+	if err != nil {
+		return nil, err
+	}
+	if err := CheckIcon(m, filepath.Dir(path)); err != nil {
+		return nil, err
+	}
+	return m, nil
 }
 
 // ParseAndValidateBytes is the byte-input variant of ParseAndValidate.
@@ -223,6 +232,11 @@ func ParseAndValidateBytes(data []byte) (*Manifest, error) {
 	if err := validateSupport(m.Support); err != nil {
 		return nil, err
 	}
+	profile, err := readAppProfile(data)
+	if err != nil {
+		return nil, err
+	}
+	m.AppProfile = profile
 	return &m, nil
 }
 
