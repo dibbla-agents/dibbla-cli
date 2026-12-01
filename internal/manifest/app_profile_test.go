@@ -22,7 +22,7 @@ func TestAppProfileAccepted(t *testing.T) {
 
 func TestAppProfileRefusals(t *testing.T) {
 	for top, want := range map[string]string{
-		"name: ''\n": "name: is empty",
+		"name: ''\n": "The name is empty",
 		"name: " + strings.Repeat("x", 81) + "\n": "at most 80",
 		"name: [a]\n":                        "must be text",
 		"icon: ./logo.svg\n":                 "SVG",
