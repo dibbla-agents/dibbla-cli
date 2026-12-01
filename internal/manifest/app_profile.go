@@ -53,20 +53,20 @@ func readAppProfile(data []byte) (AppProfile, error) {
 	if n := topLevel(data, "name"); n != nil {
 		p.NameSet = true
 		if n.Kind != yaml.ScalarNode || n.Tag == "!!null" {
-			return p, &Error{Code: ErrCodeManifestInvalid, Path: "name", Detail: "name: must be text, e.g. name: Customer portal"}
+			return p, &Error{Code: ErrCodeManifestInvalid, Path: "name", Detail: "must be text, e.g. name: Customer portal"}
 		}
 		name := strings.TrimSpace(n.Value)
 		switch {
 		case name == "":
-			return p, &Error{Code: ErrCodeManifestInvalid, Path: "name", Detail: "name: is empty. Give the app a name, or remove name: to set the name in Dibbla instead."}
+			return p, &Error{Code: ErrCodeManifestInvalid, Path: "name", Detail: "The name is empty. Give the app a name, or remove name: to set the name in Dibbla instead."}
 		case !utf8.ValidString(name):
-			return p, &Error{Code: ErrCodeManifestInvalid, Path: "name", Detail: "name: The app name must be valid text."}
+			return p, &Error{Code: ErrCodeManifestInvalid, Path: "name", Detail: "The app name must be valid text."}
 		case utf8.RuneCountInString(name) > maxAppNameLength:
-			return p, &Error{Code: ErrCodeManifestInvalid, Path: "name", Detail: fmt.Sprintf("name: The app name can be at most %d characters (it is %d).", maxAppNameLength, utf8.RuneCountInString(name))}
+			return p, &Error{Code: ErrCodeManifestInvalid, Path: "name", Detail: fmt.Sprintf("The app name can be at most %d characters (it is %d).", maxAppNameLength, utf8.RuneCountInString(name))}
 		}
 		for _, r := range name {
 			if unicode.IsControl(r) || (r >= '‪' && r <= '‮') || (r >= '⁦' && r <= '⁩') || r == ' ' || r == ' ' {
-				return p, &Error{Code: ErrCodeManifestInvalid, Path: "name", Detail: "name: The app name cannot contain line breaks, tabs or other control characters."}
+				return p, &Error{Code: ErrCodeManifestInvalid, Path: "name", Detail: "The app name cannot contain line breaks, tabs or other control characters."}
 			}
 		}
 		p.Name = name
@@ -74,7 +74,7 @@ func readAppProfile(data []byte) (AppProfile, error) {
 	if n := topLevel(data, "icon"); n != nil {
 		p.IconSet = true
 		if n.Kind != yaml.ScalarNode || n.Tag == "!!null" {
-			return p, &Error{Code: ErrCodeManifestInvalid, Path: "icon", Detail: "icon: must be a path, e.g. icon: ./assets/icon.png"}
+			return p, &Error{Code: ErrCodeManifestInvalid, Path: "icon", Detail: "must be a path, e.g. icon: ./assets/icon.png"}
 		}
 		icon, err := cleanIconPath(n.Value)
 		if err != nil {
@@ -88,23 +88,23 @@ func readAppProfile(data []byte) (AppProfile, error) {
 func cleanIconPath(raw string) (string, error) {
 	p := strings.TrimSpace(raw)
 	if p == "" {
-		return "", errors.New("icon: is empty. Give the path to a PNG, JPEG or WebP picture in the source, e.g. ./assets/icon.png, or remove icon: to set the icon in Dibbla instead.")
+		return "", errors.New("The icon path is empty. Give the path to a PNG, JPEG or WebP picture in the source, e.g. ./assets/icon.png, or remove icon: to set the icon in Dibbla instead.")
 	}
 	if strings.Contains(p, "://") || strings.HasPrefix(p, "data:") {
-		return "", fmt.Errorf("icon: %s is not a path. Put the picture in the source and give its path, e.g. ./assets/icon.png.", p)
+		return "", fmt.Errorf("%s is not a path. Put the picture in the source and give its path, e.g. ./assets/icon.png.", p)
 	}
 	if strings.Contains(p, `\`) {
-		return "", fmt.Errorf("icon: %s must use forward slashes, e.g. ./assets/icon.png.", p)
+		return "", fmt.Errorf("%s must use forward slashes, e.g. ./assets/icon.png.", p)
 	}
 	cleaned := pathpkg.Clean(p)
 	if pathpkg.IsAbs(p) || cleaned == ".." || strings.HasPrefix(cleaned, "../") {
-		return "", fmt.Errorf("icon: %s is outside the source. The picture must be in the folder you deploy, at a path relative to dibbla.yaml.", p)
+		return "", fmt.Errorf("%s is outside the source. The picture must be in the folder you deploy, at a path relative to dibbla.yaml.", p)
 	}
 	switch ext := strings.ToLower(pathpkg.Ext(cleaned)); {
 	case ext == ".svg" || ext == ".svgz":
-		return "", fmt.Errorf("icon: %s is an SVG, which can't be used as an app icon (it can carry script). Use a PNG, JPEG or WebP picture.", p)
+		return "", fmt.Errorf("%s is an SVG, which can't be used as an app icon (it can carry script). Use a PNG, JPEG or WebP picture.", p)
 	case ext != ".png" && ext != ".jpg" && ext != ".jpeg" && ext != ".webp":
-		return "", fmt.Errorf("icon: %s is not a PNG, JPEG or WebP picture. Use one of those file types.", p)
+		return "", fmt.Errorf("%s is not a PNG, JPEG or WebP picture. Use one of those file types.", p)
 	}
 	return cleaned, nil
 }
@@ -122,28 +122,28 @@ func CheckIcon(m *Manifest, root string) error {
 	}
 	rootReal, err := filepath.EvalSymlinks(root)
 	if err != nil {
-		return fail("icon: %s could not be read.", shown)
+		return fail("%s could not be read.", shown)
 	}
 	real, err := filepath.EvalSymlinks(filepath.Join(rootReal, filepath.FromSlash(m.AppProfile.Icon)))
 	if errors.Is(err, os.ErrNotExist) {
-		return fail("icon: %s is not in the source. Add the picture at that path, or fix the path in dibbla.yaml.", shown)
+		return fail("%s is not in the source. Add the picture at that path, or fix the path in dibbla.yaml.", shown)
 	}
 	if err != nil {
-		return fail("icon: %s could not be read.", shown)
+		return fail("%s could not be read.", shown)
 	}
 	if rel, err := filepath.Rel(rootReal, real); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return fail("icon: %s is outside the source (it links to a file outside the folder you deploy).", shown)
+		return fail("%s is outside the source (it links to a file outside the folder you deploy).", shown)
 	}
 	info, err := os.Stat(real)
 	if err != nil || !info.Mode().IsRegular() {
-		return fail("icon: %s is not a file.", shown)
+		return fail("%s is not a file.", shown)
 	}
 	if info.Size() > maxIconBytes {
-		return fail("icon: %s is larger than 1 MB. Use a smaller picture.", shown)
+		return fail("%s is larger than 1 MB. Use a smaller picture.", shown)
 	}
 	f, err := os.Open(real)
 	if err != nil {
-		return fail("icon: %s could not be read.", shown)
+		return fail("%s could not be read.", shown)
 	}
 	defer f.Close()
 	head := make([]byte, 12)
@@ -153,7 +153,7 @@ func CheckIcon(m *Manifest, root string) error {
 	jpeg := bytes.HasPrefix(head, []byte{0xFF, 0xD8, 0xFF})
 	webp := len(head) >= 12 && string(head[0:4]) == "RIFF" && string(head[8:12]) == "WEBP"
 	if !png && !jpeg && !webp {
-		return fail("icon: %s: Use a PNG, JPEG or WebP picture. Other file types, such as SVG, can’t be used.", shown)
+		return fail("%s: Use a PNG, JPEG or WebP picture. Other file types, such as SVG, can’t be used.", shown)
 	}
 	return nil
 }
