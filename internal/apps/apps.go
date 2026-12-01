@@ -19,9 +19,14 @@ type DeploymentsListResponse struct {
 
 // Deployment represents a single application deployment.
 type Deployment struct {
-	Warnings        []string         `json:"warnings,omitempty"`
-	ID              string           `json:"id"`
-	Alias           string           `json:"alias"`
+	Warnings []string `json:"warnings,omitempty"`
+	ID       string   `json:"id"`
+	Alias    string   `json:"alias"`
+	// DisplayName is the app name (DIB-2055); empty when the app has none
+	// and is shown by its alias. IconURL is the app icon's public address
+	// (DIB-2056); empty when it has none.
+	DisplayName     string           `json:"display_name,omitempty"`
+	IconURL         string           `json:"icon_url,omitempty"`
 	URL             string           `json:"url"`
 	Status          DeploymentStatus `json:"status"`
 	ContainerID     string           `json:"container_id"`
