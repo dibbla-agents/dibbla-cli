@@ -48,7 +48,17 @@ var appsDeleteCmd = &cobra.Command{
 var appsUpdateCmd = &cobra.Command{
 	Use:   "update <alias>",
 	Short: "Update a deployment",
-	Long: `Updates an existing app (env vars, replicas, CPU, memory, port).
+	Long: `Updates an existing app (app name, app icon, env vars, replicas, CPU, memory, port).
+
+The app name and app icon are what the app is called and shown with in the
+Apps list, on the app card, in the app's header and on its sign-in page; the
+alias stays the app's identity and address.
+  dibbla apps update myapp --name "Team todo"
+  dibbla apps update myapp --name ""            # remove the name; the alias is shown
+  dibbla apps update myapp --icon ./icon.png    # PNG, JPEG or WebP, at most 1 MB, at least 64 x 64 px
+  dibbla apps update myapp --remove-icon
+When dibbla.yaml sets name: or icon:, that value can only be changed there:
+the command says so and exits with code 6.
 
 Variables are changed by name: -e and --env-file set the ones they name,
 --unset removes one, and every other variable and every secret stays as it
@@ -104,6 +114,9 @@ var (
 	updateMemory          string
 	updatePort            int
 	updateFavicon         string
+	updateName            string
+	updateIcon            string
+	updateRemoveIcon      bool
 	updateRequireLogin    string
 	updateAccessPolicy    string
 	updateGoogleScopes    []string
@@ -149,6 +162,10 @@ func init() {
 	appsUpdateCmd.MarkFlagsMutuallyExclusive("memory", "memory-request")
 	appsUpdateCmd.MarkFlagsMutuallyExclusive("memory", "memory-limit")
 	appsUpdateCmd.Flags().IntVar(&updatePort, "port", -1, "Container port (1-65535)")
+	appsUpdateCmd.Flags().StringVar(&updateName, "name", "", "App name shown instead of the alias (at most 80 characters; use \"\" to remove it)")
+	appsUpdateCmd.Flags().StringVar(&updateIcon, "icon", "", "Upload a picture as the app icon: PNG, JPEG or WebP, at most 1 MB, at least 64 x 64 px (no SVG)")
+	appsUpdateCmd.Flags().BoolVar(&updateRemoveIcon, "remove-icon", false, "Remove the app icon")
+	appsUpdateCmd.MarkFlagsMutuallyExclusive("icon", "remove-icon")
 	appsUpdateCmd.Flags().StringVar(&updateFavicon, "favicon", "", "Favicon URL (use \"\" to clear)")
 	appsUpdateCmd.Flags().StringVar(&updateRequireLogin, "require-login", "", "Require login: true or false")
 	appsUpdateCmd.Flags().StringVar(&updateAccessPolicy, "access-policy", "", "Access policy: all_members, invite_only, or \"\" to clear")
@@ -177,16 +194,43 @@ func runAppsList(cmd *cobra.Command, args []string) {
 	fmt.Printf("Found %d applications:\n", deployments.Total)
 	fmt.Println()
 
-	fmt.Printf("%-20s %-40s %-15s %s\n", "ALIAS", "URL", "STATUS", "LAST DEPLOYED")
-	fmt.Printf("%-20s %-40s %-15s %s\n", "-----", "---", "------", "-------------")
+	printAppsTable(os.Stdout, deployments.Deployments)
+}
 
-	for _, dep := range deployments.Deployments {
+// appsListNameWidth bounds the NAME column; a longer app name is cut with "…".
+const appsListNameWidth = 24
+
+// printAppsTable is the list's table. NAME is the app name (DIB-2060), and
+// the alias for an app without one — the way every surface shows it.
+func printAppsTable(w io.Writer, deps []apps.Deployment) {
+	row := "%-20s %-" + fmt.Sprint(appsListNameWidth) + "s %-40s %-15s %s\n"
+	fmt.Fprintf(w, row, "ALIAS", "NAME", "URL", "STATUS", "LAST DEPLOYED")
+	fmt.Fprintf(w, row, "-----", "----", "---", "------", "-------------")
+	for _, dep := range deps {
 		deployedAt := "N/A"
 		if dep.DeployedAt != nil {
 			deployedAt = dep.DeployedAt.Local().Format("2006-01-02 15:04:05")
 		}
-		fmt.Printf("%-20s %-40s %-15s %s\n", dep.Alias, dep.URL, dep.Status, deployedAt)
+		fmt.Fprintf(w, row, dep.Alias, padRunes(appNameOrAlias(dep.DisplayName, dep.Alias), appsListNameWidth), dep.URL, dep.Status, deployedAt)
 	}
+}
+
+// appNameOrAlias is what an app is called: its app name, else its alias.
+func appNameOrAlias(name, alias string) string {
+	if strings.TrimSpace(name) == "" {
+		return alias
+	}
+	return name
+}
+
+// padRunes cuts s to width characters (with "…") and pads it to width, by
+// runes rather than bytes so "Att göra" lines up like "Todo".
+func padRunes(s string, width int) string {
+	r := []rune(s)
+	if len(r) > width {
+		r = append(r[:width-1], '…')
+	}
+	return string(r) + strings.Repeat(" ", width-len(r))
 }
 
 func runAppsDelete(cmd *cobra.Command, args []string) {
@@ -227,6 +271,22 @@ func runAppsUpdate(cmd *cobra.Command, args []string) {
 	alias := args[0]
 	cfg := config.Load()
 	requireToken(cfg)
+
+	profile := profileChange{
+		setName:    cmd.Flags().Changed("name"),
+		name:       updateName,
+		removeIcon: updateRemoveIcon,
+	}
+	if cmd.Flags().Changed("icon") {
+		// Refused here, before anything is sent or changed: a wrong file
+		// type (SVG) or a file over 1 MB.
+		data, err := apps.ReadIconFile(updateIcon)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%s %v\n", platform.Icon("❌", "[X]"), err)
+			os.Exit(5)
+		}
+		profile.icon = data
+	}
 
 	envMap, err := deploypkg.MergeEnvFileAndFlags(updateEnvFile, updateEnv)
 	if err != nil {
@@ -272,11 +332,13 @@ func runAppsUpdate(cmd *cobra.Command, args []string) {
 		microsoftScopes = updateMicrosoftScopes
 	}
 
-	hasUpdate := updateCPURequest != "" || updateCPULimit != "" || updateMemoryRequest != "" || updateMemoryLimit != "" || len(envMap) > 0 || len(updateUnset) > 0 || updateReplaceEnv || replicas != nil || updateCPU != "" || updateMemory != "" || port != nil || faviconURL != nil || requireLogin != nil || accessPolicy != nil || googleScopes != nil || microsoftScopes != nil
-	if !hasUpdate {
-		fmt.Printf("%s Error: specify at least one of --env (-e), --env-file, --unset, --replace-env, --replicas, --cpu, --cpu-request, --cpu-limit, --memory, --memory-request, --memory-limit, --port, --favicon, --require-login, --access-policy, --google-scopes, or --microsoft-scopes\n", platform.Icon("❌", "[X]"))
+	hasDeploymentUpdate := updateCPURequest != "" || updateCPULimit != "" || updateMemoryRequest != "" || updateMemoryLimit != "" || len(envMap) > 0 || len(updateUnset) > 0 || updateReplaceEnv || replicas != nil || updateCPU != "" || updateMemory != "" || port != nil || faviconURL != nil || requireLogin != nil || accessPolicy != nil || googleScopes != nil || microsoftScopes != nil
+	if !hasDeploymentUpdate && !profile.any() {
+		fmt.Printf("%s Error: specify at least one of --name, --icon, --remove-icon, --env (-e), --env-file, --unset, --replace-env, --replicas, --cpu, --cpu-request, --cpu-limit, --memory, --memory-request, --memory-limit, --port, --favicon, --require-login, --access-policy, --google-scopes, or --microsoft-scopes\n", platform.Icon("❌", "[X]"))
 		fmt.Println()
 		fmt.Println("Examples:")
+		fmt.Println("  dibbla apps update myapp --name \"Team todo\"")
+		fmt.Println("  dibbla apps update myapp --icon ./icon.png")
 		fmt.Println("  dibbla apps update myapp -e NODE_ENV=production")
 		fmt.Println("  dibbla apps update myapp --env-file ../secrets/.env.prod")
 		fmt.Println("  dibbla apps update myapp --unset LOG_LEVEL")
@@ -288,6 +350,18 @@ func runAppsUpdate(cmd *cobra.Command, args []string) {
 		fmt.Println("  dibbla apps update myapp --google-scopes https://www.googleapis.com/auth/drive.readonly")
 		fmt.Println("  dibbla apps update myapp --microsoft-scopes Files.ReadWrite")
 		os.Exit(1)
+	}
+
+	if profile.any() {
+		// The name and icon first: a field dibbla.yaml locks stops the
+		// command before any other setting is changed.
+		if code := runProfileUpdate(os.Stdout, os.Stderr, cfg.APIURL, cfg.APIToken, alias, profile); code != 0 {
+			os.Exit(code)
+		}
+		if !hasDeploymentUpdate {
+			return
+		}
+		fmt.Println()
 	}
 
 	req := apps.UpdateDeploymentRequest{

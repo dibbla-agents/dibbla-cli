@@ -18,7 +18,7 @@ var appsGetCmd = &cobra.Command{
 	Use:     "get <alias>",
 	Aliases: []string{"card"},
 	Short:   "Show one deployed application (its card)",
-	Long: `Show the deployment record for one app: URL, status, the git commit it
+	Long: `Show the deployment record for one app: its app name and app icon, URL, status, the git commit it
 runs, replicas, size, health check, login policy, the security section —
 guardrails review and which version it applies to, the build-time scan and
 when its findings last changed, AI Maintenance and whether anything
@@ -35,7 +35,7 @@ Examples:
   dibbla apps get myapp
   dibbla apps card myapp
   dibbla apps get myapp --review        # print the deployed REVIEW.md
-  dibbla apps get myapp --json | jq .`,
+  dibbla apps get myapp --json | jq .   # display_name and icon_url when set`,
 	Args: cobra.ExactArgs(1),
 	Run:  runAppsGet,
 }
@@ -88,6 +88,7 @@ func runAppsGetCore(stdout, stderr io.Writer, apiURL, apiToken, alias string, js
 	}
 
 	fmt.Fprintf(stdout, "%s %s — %s\n", platform.Icon("📦", "[APP]"), dep.Alias, dep.URL)
+	printProfile(stdout, apiURL, apiToken, alias, dep)
 	fmt.Fprintf(stdout, "   Status:  %s\n", dep.Status)
 	if dep.DeployedAt != nil {
 		fmt.Fprintf(stdout, "   Deployed: %s\n", dep.DeployedAt.Local().Format("2006-01-02 15:04:05"))
