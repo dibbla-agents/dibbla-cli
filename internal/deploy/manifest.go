@@ -40,6 +40,9 @@ func localManifest(projectRoot string) (*manifest.Manifest, error) {
 	if err != nil {
 		return nil, fmt.Errorf("manifest validation failed: %w", err)
 	}
+	if err := manifest.CheckIcon(m, filepath.Dir(path)); err != nil {
+		return nil, fmt.Errorf("manifest validation failed: %w", err)
+	}
 	return m, nil
 }
 
