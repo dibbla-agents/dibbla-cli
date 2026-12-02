@@ -587,6 +587,17 @@ Fetches the hostname's live status from the edge and explains it.
 -   **Usage:** `dibbla domains remove <alias> <hostname> [--yes | -y]`
 -   **Behaviour:** Disconnects the hostname from the app; the user's DNS record is untouched. The hostname is **parked**, not deleted: while the CNAME still points at the platform, visitors see Dibbla's "This site isn't connected" page instead of an edge error, and the hostname stays reserved for the organization. `dibbla domains add` of the same hostname (this or another of the organization's apps) connects it again at once, without a new certificate. The platform releases a parked hostname when the CNAME no longer points at it, or 30 days after disconnecting, whichever comes first — tell the user to remove the CNAME at the registrar when they are done with the domain. Pass `--yes` when running as an agent.
 
+### `customer-users`
+
+Your organization's customer users: people you let into your apps without making them members (no seat, no organization of their own, only the apps you give them). Business and Enterprise; owners and admins manage them. On Hobby the commands say so and point at `dibbla upgrade`.
+
+-   **`list [--app <alias>] [--json]`** — each customer user with their apps, how they came (invited or signed up) and last sign-in, then invitations not yet used.
+-   **`invite <email> --app <alias> [--app …] [--role user|admin] [--json]`** — access at once for an existing account, otherwise on first sign-in.
+-   **`grant <email> --app <alias> [--role user|admin]`** — one more app. **`revoke <email> --app <alias>`** — one app less (or withdraw that invitation).
+-   **`remove <email> [--yes]`** — every app and invitation in the organization goes; the account is kept.
+-   **`dibbla apps sign-up <alias> [on|off]`** — Let people sign up: anyone who signs in on the app's sign-in page gets the app and becomes a customer user. Needs the app set to invited people and teams only.
+-   **Exit codes:** 3 plan or role, 4 not found, 5 invalid request, 6 conflict.
+
 ### `notifications`
 
 The `notifications` command shows, sets up and tests where Dibbla's alerts go (failing checks, maintenance findings and proposals, security findings, failed deploys, pipelines that stopped) and whether they arrived. Owners and admins already get the organization's app alerts by email. Aliases: `notification`, `notify`.

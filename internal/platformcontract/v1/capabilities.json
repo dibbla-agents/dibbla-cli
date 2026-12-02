@@ -1,5 +1,5 @@
 {
-  "contract_version": "1.2.1",
+  "contract_version": "1.3.0",
   "kind": "dibbla.platform.capabilities",
   "description": "Every relevant Dibbla operation with exactly one state. A capability belongs in /platform only when a stable API backs it, it needs no caller filesystem, keyring, TTY or external binary, and it either finishes promptly or returns a durable pollable ID.",
   "states": [
@@ -1282,6 +1282,54 @@
       "note": "DIB-843. `dibbla domains remove` is the domain_remove field of platform_app_config_update: the custom hostname is removed at the edge first and then from the registry; the customer's own DNS record is theirs and is never touched. Not destructive in the contract's sense — adding the hostname again starts a fresh verification and nothing that cannot be recreated is lost — so it is a write under the app write scope, not a plan/execute pair. A hostname the application does not hold is the one absence answer.",
       "cli_commands": [
         "domains remove"
+      ]
+    },
+    {
+      "id": "platform.customer_users.list",
+      "title": "List the organization's customer users with their apps",
+      "state": "remote-read",
+      "scopes": [
+        "platform:apps:read"
+      ],
+      "auth": "oauth",
+      "mcp_toolset": "/platform",
+      "mcp_tool": "platform_apps",
+      "note": "DIB-2090, on auth-service's GET /api/v1/orgs/current/customer-users (DIB-2089). `dibbla customer-users list` is platform_apps with view=customer_users: the people the organization lets into its apps without making them members, each with the apps they have and how they came (invited or signed up), plus the addresses invited but not signed in yet. With an alias the list is narrowed to that application and carries its Let people sign up setting. Owners and admins only, from the live role. On Hobby the answer is the plan's (Customer users are part of Business) with the upgrade link, never an empty list that reads as 'nobody'. mcp-server reaches auth-service through the actor assertion, exactly like platform_whoami upgrade=true, and runs the same REST handler as the web interface, so the surface grew by zero tools.",
+      "cli_commands": [
+        "customer-users list"
+      ]
+    },
+    {
+      "id": "platform.customer_users.manage",
+      "title": "Invite customer users to an application, change their access or remove them",
+      "state": "remote-write",
+      "scopes": [
+        "platform:apps:write"
+      ],
+      "auth": "oauth",
+      "mcp_toolset": "/platform",
+      "mcp_tool": "platform_app_config_update",
+      "note": "DIB-2090, on auth-service's customer users REST (DIB-2089). customer_user_invite, customer_user_revoke and customer_user_remove on platform_app_config_update, each an email address: invite gives the named application to an address (access at once for an existing account, on first sign-in otherwise) and is also how a customer user is given one more application; revoke takes that application away, or withdraws its pending invitation; remove ends the person's relation to the organization with every application and invitation in it, their Dibbla account kept. Not destructive in the contract's sense — inviting again restores it — so a write under the app write scope. Owners and admins only; Business and Enterprise only, Hobby gets the plan refusal (PLAN_FEATURE_UNAVAILABLE) with the upgrade link. A member of the organization is refused: members get app access on the app's Users tab.",
+      "cli_commands": [
+        "customer-users grant",
+        "customer-users invite",
+        "customer-users remove",
+        "customer-users revoke"
+      ]
+    },
+    {
+      "id": "platform.apps.sign_up",
+      "title": "Let people sign up to an application themselves",
+      "state": "remote-write",
+      "scopes": [
+        "platform:apps:write"
+      ],
+      "auth": "oauth",
+      "mcp_toolset": "/platform",
+      "mcp_tool": "platform_app_config_update",
+      "note": "DIB-2090, on auth-service's PUT /api/v1/apps/{alias}/sign-up (DIB-2088). The sign_up field of platform_app_config_update (true/false) and `dibbla apps sign-up <alias> on|off`: anyone who signs in on the application's sign-in page gets that application as a user and becomes one of the organization's customer users. Only for an application set to invited people and teams only (ACCESS_POLICY_NOT_INVITE_ONLY otherwise); Business and Enterprise only, refused on Hobby with the plan's words. Changed by the organization's owners and admins and the application's owner; turning it off takes nobody off the list. The current setting is read with platform_apps view=customer_users and an alias, or `dibbla apps sign-up <alias>`.",
+      "cli_commands": [
+        "apps sign-up"
       ]
     },
     {
