@@ -145,8 +145,8 @@ func TestCustomerUsersGrantToPendingInvites(t *testing.T) {
 
 func TestCustomerUsersRevoke(t *testing.T) {
 	url, _ := cuServer(t, map[string]string{
-		"GET " + cuPath:                                   cuListBody,
-		"DELETE " + cuPath + "/u-cora/apps/crmapp":           `{"app":"crmapp","status":"removed"}`,
+		"GET " + cuPath: cuListBody,
+		"DELETE " + cuPath + "/u-cora/apps/crmapp":        `{"app":"crmapp","status":"removed"}`,
 		"DELETE /api/auth/v1/apps/shop/invitations/inv-1": `{"status":"revoked"}`,
 	})
 	var out, errb bytes.Buffer
@@ -184,10 +184,10 @@ func TestCustomerUsersRemove(t *testing.T) {
 
 func TestAppsSignUp(t *testing.T) {
 	url, calls := cuServer(t, map[string]string{
-		"GET /api/auth/v1/apps/shop/sign-up": `{"enabled":false,"available":true,"applies":true,"can_manage":true,"plan":"standard"}`,
-		"PUT /api/auth/v1/apps/shop/sign-up": `{"enabled":true,"available":true,"applies":true,"can_manage":true,"plan":"standard"}`,
-		"PUT /api/auth/v1/apps/open/sign-up": `409 {"error":{"code":"ACCESS_POLICY_NOT_INVITE_ONLY","message":"Set who can open the app to invited people and teams only before letting people sign up"}}`,
-		"PUT /api/auth/v1/apps/hobapp/sign-up":  "403 " + planRefusal,
+		"GET /api/auth/v1/apps/shop/sign-up":   `{"enabled":false,"available":true,"applies":true,"can_manage":true,"plan":"standard"}`,
+		"PUT /api/auth/v1/apps/shop/sign-up":   `{"enabled":true,"available":true,"applies":true,"can_manage":true,"plan":"standard"}`,
+		"PUT /api/auth/v1/apps/open/sign-up":   `409 {"error":{"code":"ACCESS_POLICY_NOT_INVITE_ONLY","message":"Set who can open the app to invited people and teams only before letting people sign up"}}`,
+		"PUT /api/auth/v1/apps/hobapp/sign-up": "403 " + planRefusal,
 	})
 	var out, errb bytes.Buffer
 	if code := runAppsSignUpCore(&out, &errb, url, "tok", "shop", "", false); code != 0 || !strings.Contains(out.String(), "Let people sign up on 'shop': off") {
