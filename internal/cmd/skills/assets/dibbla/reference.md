@@ -1064,6 +1064,34 @@ fail with `DOMAINS_NOT_CONFIGURED` (503) — the feature is off, not a CLI bug.
 
 ---
 
+## customer-users
+
+Your organization's **customer users** are its own customers: people you let
+into your apps without making them members of the organization. They sign in
+on the app's sign-in page and go straight into the app — no Dibbla organization
+of their own, no seat, and only the apps you give them. Access is per app.
+Business and Enterprise; owners and admins manage them. On Hobby every command
+says that customer users are part of Business and points at `dibbla upgrade`.
+
+| Command | Details |
+|------|---------|
+| `dibbla customer-users list [--app <alias>] [--json]` | Every customer user with email, name, last sign-in, how they came (`invited` / `signed up`) and their apps (`(admin)` marks an admin role), then the addresses invited but not signed in yet. `--app` narrows to one app. |
+| `dibbla customer-users invite <email> --app <alias> [--app <alias>…] [--role user\|admin] [--json]` | Invite an address to one or more apps. Someone with a Dibbla account gets access at once (`access now`), anyone else on their first sign-in (`invited`). A member of the organization is refused (exit 6) — members get app access on the app's Users tab. |
+| `dibbla customer-users grant <email> --app <alias> [--role user\|admin]` | Give a customer user one more app. For someone not signed in yet it adds an invitation to that app. |
+| `dibbla customer-users revoke <email> --app <alias>` | Take one app away (or withdraw the pending invitation to it); they keep their other apps. Exit 4 when they do not have it. |
+| `dibbla customer-users remove <email> [--yes \| -y]` | Remove them from your customer users: access to every app and every invitation in the organization goes; their Dibbla account is kept. Without a terminal and without `--yes`: exit 5, zero requests. |
+| **Exit codes** | 3 plan (`PLAN_FEATURE_UNAVAILABLE`) or role, 4 not found, 5 invalid request, 6 conflict |
+
+### apps sign-up
+
+| Item | Details |
+|------|---------|
+| **Usage** | `dibbla apps sign-up <alias> [on\|off] [--json]` |
+| **Behaviour** | **Let people sign up**: with `on`, anyone who signs in on the app's sign-in page (Google, Microsoft or a new email and password account) gets access to that app as a user and becomes one of your customer users — not a member, not a seat, only this app. `off` stops new sign-ups; everyone who already signed up keeps access. Without `on`/`off` the current setting is shown. |
+| **Requires** | The app set to invited people and teams only — otherwise `ACCESS_POLICY_NOT_INVITE_ONLY` (exit 6): `dibbla apps update <alias> --access-policy invite_only --require-login true` first. Business or Enterprise (`PLAN_FEATURE_UNAVAILABLE`, exit 3, on Hobby). Changed by the organization's owners and admins and the app's owner. |
+
+---
+
 ## notifications
 
 Where Dibbla's alerts go — failing checks, maintenance findings and

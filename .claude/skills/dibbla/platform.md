@@ -688,6 +688,8 @@ the step.
 | See an app's checks, or what they found | `platform_app_checks` | `view: definitions` \| `history` |
 | Run checks now, or one maintenance run | `platform_app_run` | `kind: checks` \| `maintenance` |
 | Change env vars, resources, scheduled maintenance, or connect/disconnect a custom domain | `platform_app_config_update` | `maintenance_enabled`; `domain_add` \| `domain_remove` |
+| List customer users (`customer-users list`) or read an app's Let people sign up | `platform_apps` | `view: customer_users` (`alias` narrows to one app) |
+| Let people sign up, invite, revoke or remove customer users (`apps sign-up`, `customer-users invite\|grant\|revoke\|remove`) | `platform_app_config_update` | `sign_up`; `customer_user_invite` \| `customer_user_revoke` \| `customer_user_remove` |
 | Restart | `platform_app_restart` | — |
 | Turn an app's checks runtime on or off | `platform_app_checks_set_enabled` | — |
 | List databases, read one, see its phase | `platform_databases` | omit `name` to list |

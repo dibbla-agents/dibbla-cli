@@ -20,6 +20,7 @@ func Register(root *cobra.Command) {
 	root.AddCommand(secretsCmd)
 	root.AddCommand(envCmd)
 	root.AddCommand(domainsCmd)
+	root.AddCommand(customerUsersCmd)
 	root.AddCommand(exportCmd)
 }
 

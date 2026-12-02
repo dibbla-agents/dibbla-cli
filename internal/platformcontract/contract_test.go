@@ -219,10 +219,10 @@ func TestVerifyFallsOnEveryDirectionOfDrift(t *testing.T) {
 // the canonicalisation broke, and that is the case this test exists for.
 func TestCanonicalDigestMatchesTheCheckedInConstants(t *testing.T) {
 	const (
-		scopesDigest       = "sha256:f0914f9e46c01b8a8046eb07a68f13e4a9ef423cb266ca2ecdde775f03b7b55c"
-		errorsDigest       = "sha256:2c97724fec7a0d43e654b12a36db253cf5a2b5610a4780cb3b43ad071f582ee6"
-		capabilitiesDigest = "sha256:6d6efec23ec6a4e0c496ded1b8398a5687abfe60b840a93a11acafc9bdebc6f5"
-		contractDigest     = "sha256:66d8739e8a944f4766f7d5211e347229891798fd6a9660f61a1c0afd7bbd720d"
+		scopesDigest       = "sha256:69eff9bfaa3bffc232118ad7e5e0e012543f1bf035a17308217093e9c2c12fc9"
+		errorsDigest       = "sha256:19ca4d452cea0f2cfa30304d2a24ed43631d88b826d2a2a81181928b53b26d72"
+		capabilitiesDigest = "sha256:add76a80d6f1d340f4a58061a6cf25b75e2f67103da2dca11a3fd89c5f9b5683"
+		contractDigest     = "sha256:a24d94af05c7a551f37a2f3e20c8f87b4ccbe0b10582b17f2c7049aaba4eb564"
 	)
 	want := map[string]string{
 		"v1/scopes.json":       scopesDigest,
