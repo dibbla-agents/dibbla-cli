@@ -53,11 +53,18 @@ type CustomerUsersList struct {
 }
 
 // HowTheyCame is the list's word for how someone became a customer user.
+// "backfill" is someone who was already on an app's list when customer
+// users came (DIB-2086); they were never invited as one (DIB-2114). The
+// connector (platform_apps view=customer_users) uses the same words.
 func (c *CustomerUser) HowTheyCame() string {
-	if c.Source == "sign_up" {
+	switch c.Source {
+	case "sign_up":
 		return "signed up"
+	case "backfill":
+		return "already had access"
+	default:
+		return "invited"
 	}
-	return "invited"
 }
 
 // Has reports whether the row has the app.

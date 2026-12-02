@@ -591,7 +591,7 @@ Fetches the hostname's live status from the edge and explains it.
 
 Your organization's customer users: people you let into your apps without making them members (no seat, no organization of their own, only the apps you give them). Business and Enterprise; owners and admins manage them. On Hobby the commands say so and point at `dibbla upgrade`.
 
--   **`list [--app <alias>] [--json]`** — each customer user with their apps, how they came (invited or signed up) and last sign-in, then invitations not yet used.
+-   **`list [--app <alias>] [--json]`** — each customer user with their apps, how they came (invited, signed up, or already had access: on an app's list before customer users existed) and last sign-in, then invitations not yet used.
 -   **`invite <email> --app <alias> [--app …] [--role user|admin] [--json]`** — access at once for an existing account, otherwise on first sign-in.
 -   **`grant <email> --app <alias> [--role user|admin]`** — one more app. **`revoke <email> --app <alias>`** — one app less (or withdraw that invitation).
 -   **`remove <email> [--yes]`** — every app and invitation in the organization goes; the account is kept.
