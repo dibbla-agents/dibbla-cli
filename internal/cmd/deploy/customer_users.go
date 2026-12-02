@@ -264,8 +264,9 @@ func runCustomerUsersListCore(stdout, stderr io.Writer, apiURL, token, app strin
 		fmt.Fprintln(stdout, "  Invite one with: dibbla customer-users invite <email> --app <alias>")
 		return 0
 	}
-	fmt.Fprintf(stdout, "%s Customer users%s (%d):\n\n", platform.Icon("👥", "[USERS]"), scope, len(list.CustomerUsers))
+	fmt.Fprintf(stdout, "%s Customer users%s (%d)\n", platform.Icon("👥", "[USERS]"), scope, len(list.CustomerUsers))
 	if len(list.CustomerUsers) > 0 {
+		fmt.Fprintln(stdout)
 		fmt.Fprintf(stdout, "  %-32s %-24s %-11s %-10s %s\n", "EMAIL", "NAME", "SIGNED IN", "HOW", "APPS")
 		for _, c := range list.CustomerUsers {
 			fmt.Fprintf(stdout, "  %-32s %-24s %-11s %-10s %s\n", c.Email, orDash(c.Name), lastSignIn(c.LastLoginAt), c.HowTheyCame(), appAliases(c.Apps))
