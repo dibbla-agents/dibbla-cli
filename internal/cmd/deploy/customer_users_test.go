@@ -212,3 +212,32 @@ func TestAppsSignUp(t *testing.T) {
 		t.Fatalf("bad value: %d", code)
 	}
 }
+
+// DIB-2114: a backfilled customer user is named for what they are, and the
+// HOW column widens for it instead of pushing APPS out of line.
+func TestCustomerUsersListNamesTheBackfill(t *testing.T) {
+	body := strings.Replace(cuListBody, `"source":"invitation"`, `"source":"backfill"`, 1)
+	url, _ := cuServer(t, map[string]string{"GET " + cuPath: body})
+	var out, errb bytes.Buffer
+	if code := runCustomerUsersListCore(&out, &errb, url, "tok", "", false); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	var header, cora, sam string
+	for _, l := range strings.Split(out.String(), "\n") {
+		switch {
+		case strings.Contains(l, "EMAIL"):
+			header = l
+		case strings.Contains(l, "cora@"):
+			cora = l
+		case strings.Contains(l, "sam@"):
+			sam = l
+		}
+	}
+	if !strings.Contains(cora, "already had access") {
+		t.Fatalf("cora's row: %q", cora)
+	}
+	at := strings.Index(header, "APPS")
+	if strings.Index(cora, "shop") != at || strings.Index(sam, "crmapp") != at {
+		t.Errorf("APPS out of line:\n%s\n%s\n%s", header, cora, sam)
+	}
+}

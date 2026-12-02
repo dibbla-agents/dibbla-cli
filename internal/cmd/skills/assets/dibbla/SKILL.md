@@ -336,7 +336,7 @@ Full flags, statuses and JSON shapes: [reference.md § domains](reference.md).
 
 **When a user says "let people sign up to my app", "invite anna@example.com to the shop", or "who are our customers?", the answer is `dibbla customer-users` and `dibbla apps sign-up`.** Customer users are the organization's own customers: they sign in on the app's sign-in page and go straight into the app — no Dibbla organization of their own, no seat, only the apps they are given. They are not members; members get app access on the app's Users tab.
 
-- **List:** `dibbla customer-users list` (each person with their apps, invited or signed up, last sign-in; then invitations not yet used). `--app <alias>` for one app.
+- **List:** `dibbla customer-users list` (each person with their apps, invited, signed up or already had access (on an app's list before customer users existed), last sign-in; then invitations not yet used). `--app <alias>` for one app.
 - **Let people sign up:** `dibbla apps sign-up <alias> on`. Anyone who signs in on that app's sign-in page then gets the app and becomes a customer user. The app must be set to invited people and teams only (`dibbla apps update <alias> --access-policy invite_only --require-login true`). `off` stops new sign-ups and keeps those who signed up.
 - **Invite / give / take away:** `invite <email> --app <alias>` (access at once with an existing account, otherwise on first sign-in), `grant <email> --app <alias>` for one more app, `revoke <email> --app <alias>` for one app less, `remove <email> --yes` for all of them (their account is kept).
 - **Business and Enterprise only.** On Hobby the commands say so and point at `dibbla upgrade` — tell the user plainly. Owners and admins manage customer users.

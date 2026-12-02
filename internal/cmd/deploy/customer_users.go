@@ -267,9 +267,15 @@ func runCustomerUsersListCore(stdout, stderr io.Writer, apiURL, token, app strin
 	fmt.Fprintf(stdout, "%s Customer users%s (%d)\n", platform.Icon("👥", "[USERS]"), scope, len(list.CustomerUsers))
 	if len(list.CustomerUsers) > 0 {
 		fmt.Fprintln(stdout)
-		fmt.Fprintf(stdout, "  %-32s %-24s %-11s %-10s %s\n", "EMAIL", "NAME", "SIGNED IN", "HOW", "APPS")
+		// HOW is "invited" or "signed up", and "already had access" for a
+		// backfilled customer user (DIB-2114); the column fits the longest.
+		howW := 10
 		for _, c := range list.CustomerUsers {
-			fmt.Fprintf(stdout, "  %-32s %-24s %-11s %-10s %s\n", c.Email, orDash(c.Name), lastSignIn(c.LastLoginAt), c.HowTheyCame(), appAliases(c.Apps))
+			howW = max(howW, len(c.HowTheyCame()))
+		}
+		fmt.Fprintf(stdout, "  %-32s %-24s %-11s %-*s %s\n", "EMAIL", "NAME", "SIGNED IN", howW, "HOW", "APPS")
+		for _, c := range list.CustomerUsers {
+			fmt.Fprintf(stdout, "  %-32s %-24s %-11s %-*s %s\n", c.Email, orDash(c.Name), lastSignIn(c.LastLoginAt), howW, c.HowTheyCame(), appAliases(c.Apps))
 		}
 	}
 	if len(list.Invitations) > 0 {
