@@ -31,6 +31,8 @@ type AppProfile struct {
 	IconLocked        bool       `json:"icon_locked"`
 	IconUpdatedBy     string     `json:"icon_updated_by,omitempty"`
 	IconUpdatedAt     *time.Time `json:"icon_updated_at,omitempty"`
+	// Login is the Sign-in appearance (DIB-2084).
+	Login LoginAppearance `json:"login"`
 }
 
 // The server's codes for a field dibbla.yaml sets.
