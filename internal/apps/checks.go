@@ -33,6 +33,15 @@ type StatusError struct {
 	Code    string
 	Message string
 	Body    string
+	// Details is the envelope's located findings, when it has them: a field
+	// and its reason (the Sign-in appearance's refusals, DIB-2084).
+	Details []FieldDetail
+}
+
+// FieldDetail is one located finding of an error envelope.
+type FieldDetail struct {
+	Field string `json:"field"`
+	Error string `json:"error"`
 }
 
 func (e *StatusError) Error() string {
@@ -382,13 +391,15 @@ func statusError(status int, body []byte) *StatusError {
 	out := &StatusError{Status: status, Body: string(body)}
 	var envelope struct {
 		Error struct {
-			Code    string `json:"code"`
-			Message string `json:"message"`
+			Code    string        `json:"code"`
+			Message string        `json:"message"`
+			Details []FieldDetail `json:"details"`
 		} `json:"error"`
 	}
 	if json.Unmarshal(body, &envelope) == nil {
 		out.Code = envelope.Error.Code
 		out.Message = envelope.Error.Message
+		out.Details = envelope.Error.Details
 	}
 	return out
 }

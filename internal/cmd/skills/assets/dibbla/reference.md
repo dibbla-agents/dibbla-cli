@@ -713,7 +713,9 @@ dibbla preview --json | jq '.active_services'
 | | `--require-login` — Require login: `true` or `false` |
 | | `--access-policy` — Access policy: `all_members`, `invite_only`, or `""` to clear |
 | | `--google-scopes` — Google OAuth scope URL (repeatable, use `""` to clear) |
-| **Rule** | At least one of: `--env`, `--env-file`, `--replicas`, `--cpu`, `--memory`, `--port`, `--favicon`, `--require-login`, `--access-policy`, `--google-scopes` required |
+| | `--name "<app name>"` / `--name ""` — app name (removes it with `""`); `--icon <file>` / `--remove-icon` — app icon |
+| | Sign-in appearance — how a login-protected app's sign-in page looks; each flag changes one field, `""` sets it back to the default: `--login-title` (≤ 80 chars), `--login-welcome` (≤ 200 chars), `--login-primary-color`, `--login-background-color`, `--login-text-color` (`"#RRGGBB"`, quoted), `--login-button-style` (`rounded`, `square`, `pill`), `--login-terms-url`, `--login-privacy-url` (`https://`). `--login-reset` sets every field back to the default except those `dibbla.yaml` sets. Text must reach 4.5:1 contrast against the background, so change `--login-background-color` and `--login-text-color` together; the main button's text turns black or white by itself. A refused value names the flag and why and changes nothing (exit 5); a field `dibbla.yaml` (`login:`) sets can only be changed there (exit 6). `dibbla apps get` shows it under `Sign-in:` |
+| **Rule** | At least one of: `--name`, `--icon`, `--remove-icon`, a `--login-*` flag, `--login-reset`, `--env`, `--env-file`, `--replicas`, `--cpu`, `--memory`, `--port`, `--favicon`, `--require-login`, `--access-policy`, `--google-scopes` required |
 
 ### apps delete
 

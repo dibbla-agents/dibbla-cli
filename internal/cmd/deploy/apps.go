@@ -60,6 +60,27 @@ alias stays the app's identity and address.
 When dibbla.yaml sets name: or icon:, that value can only be changed there:
 the command says so and exits with code 6.
 
+The Sign-in appearance is how a login-protected app's sign-in page looks to
+visitors who are not signed in. Each --login-* flag changes one field and
+leaves the others as they are; "" sets a field back to the default.
+  --login-title             heading, up to 80 characters (default: the app name)
+  --login-welcome           one line under it, up to 200 characters
+  --login-primary-color     main button colour, #RRGGBB; its text turns black or white by itself
+  --login-background-color  page background, #RRGGBB
+  --login-text-color        text colour, #RRGGBB; at least 4.5:1 contrast against the background
+  --login-button-style      rounded, square or pill
+  --login-terms-url         link to the app's terms, https://
+  --login-privacy-url       link to the app's privacy policy, https://
+  --login-reset             every field back to the default, except those dibbla.yaml sets
+  dibbla apps update myapp --login-primary-color "#1A73E8" --login-welcome "Sign in with your work account"
+  dibbla apps update myapp --login-background-color "#FFFFFF" --login-text-color "#1F1F1F" --login-button-style pill
+  dibbla apps update myapp --login-terms-url https://example.com/terms --login-privacy-url https://example.com/privacy
+  dibbla apps update myapp --login-reset
+Quote colours: most shells read # as a comment. A refused value names the
+field and why (not a colour, too little contrast, not https) and changes
+nothing; exit code 5. A field dibbla.yaml (login:) sets can only be changed
+there: the command says so and exits with code 6. 'dibbla apps get' shows it.
+
 Variables are changed by name: -e and --env-file set the ones they name,
 --unset removes one, and every other variable and every secret stays as it
 is. --replace-env makes -e/--env-file the app's whole set of variables.
@@ -117,6 +138,8 @@ var (
 	updateName            string
 	updateIcon            string
 	updateRemoveIcon      bool
+	updateLogin           = map[string]*string{}
+	updateLoginReset      bool
 	updateRequireLogin    string
 	updateAccessPolicy    string
 	updateGoogleScopes    []string
@@ -166,6 +189,13 @@ func init() {
 	appsUpdateCmd.Flags().StringVar(&updateIcon, "icon", "", "Upload a picture as the app icon: PNG, JPEG or WebP, at most 1 MB, at least 64 x 64 px (no SVG)")
 	appsUpdateCmd.Flags().BoolVar(&updateRemoveIcon, "remove-icon", false, "Remove the app icon")
 	appsUpdateCmd.MarkFlagsMutuallyExclusive("icon", "remove-icon")
+	appsUpdateCmd.Flags().BoolVar(&updateLoginReset, "login-reset", false, "Set the Sign-in appearance back to the default (fields dibbla.yaml sets are kept)")
+	for _, f := range loginFlags {
+		v := new(string)
+		updateLogin[f.field] = v
+		appsUpdateCmd.Flags().StringVar(v, f.flag, "", f.help)
+		appsUpdateCmd.MarkFlagsMutuallyExclusive(f.flag, "login-reset")
+	}
 	appsUpdateCmd.Flags().StringVar(&updateFavicon, "favicon", "", "Favicon URL (use \"\" to clear)")
 	appsUpdateCmd.Flags().StringVar(&updateRequireLogin, "require-login", "", "Require login: true or false")
 	appsUpdateCmd.Flags().StringVar(&updateAccessPolicy, "access-policy", "", "Access policy: all_members, invite_only, or \"\" to clear")
@@ -276,6 +306,15 @@ func runAppsUpdate(cmd *cobra.Command, args []string) {
 		setName:    cmd.Flags().Changed("name"),
 		name:       updateName,
 		removeIcon: updateRemoveIcon,
+		loginReset: updateLoginReset,
+	}
+	for _, f := range loginFlags {
+		if cmd.Flags().Changed(f.flag) {
+			if profile.login == nil {
+				profile.login = map[string]string{}
+			}
+			profile.login[f.field] = strings.TrimSpace(*updateLogin[f.field])
+		}
 	}
 	if cmd.Flags().Changed("icon") {
 		// Refused here, before anything is sent or changed: a wrong file
@@ -334,11 +373,12 @@ func runAppsUpdate(cmd *cobra.Command, args []string) {
 
 	hasDeploymentUpdate := updateCPURequest != "" || updateCPULimit != "" || updateMemoryRequest != "" || updateMemoryLimit != "" || len(envMap) > 0 || len(updateUnset) > 0 || updateReplaceEnv || replicas != nil || updateCPU != "" || updateMemory != "" || port != nil || faviconURL != nil || requireLogin != nil || accessPolicy != nil || googleScopes != nil || microsoftScopes != nil
 	if !hasDeploymentUpdate && !profile.any() {
-		fmt.Printf("%s Error: specify at least one of --name, --icon, --remove-icon, --env (-e), --env-file, --unset, --replace-env, --replicas, --cpu, --cpu-request, --cpu-limit, --memory, --memory-request, --memory-limit, --port, --favicon, --require-login, --access-policy, --google-scopes, or --microsoft-scopes\n", platform.Icon("❌", "[X]"))
+		fmt.Printf("%s Error: specify at least one of --name, --icon, --remove-icon, --login-* (see --help), --login-reset, --env (-e), --env-file, --unset, --replace-env, --replicas, --cpu, --cpu-request, --cpu-limit, --memory, --memory-request, --memory-limit, --port, --favicon, --require-login, --access-policy, --google-scopes, or --microsoft-scopes\n", platform.Icon("❌", "[X]"))
 		fmt.Println()
 		fmt.Println("Examples:")
 		fmt.Println("  dibbla apps update myapp --name \"Team todo\"")
 		fmt.Println("  dibbla apps update myapp --icon ./icon.png")
+		fmt.Println("  dibbla apps update myapp --login-primary-color \"#1A73E8\" --login-welcome \"Welcome\"")
 		fmt.Println("  dibbla apps update myapp -e NODE_ENV=production")
 		fmt.Println("  dibbla apps update myapp --env-file ../secrets/.env.prod")
 		fmt.Println("  dibbla apps update myapp --unset LOG_LEVEL")
@@ -353,8 +393,9 @@ func runAppsUpdate(cmd *cobra.Command, args []string) {
 	}
 
 	if profile.any() {
-		// The name and icon first: a field dibbla.yaml locks stops the
-		// command before any other setting is changed.
+		// The profile first (Sign-in appearance, name, icon): a refused
+		// value or a field dibbla.yaml locks stops the command before any
+		// other setting is changed.
 		if code := runProfileUpdate(os.Stdout, os.Stderr, cfg.APIURL, cfg.APIToken, alias, profile); code != 0 {
 			os.Exit(code)
 		}
