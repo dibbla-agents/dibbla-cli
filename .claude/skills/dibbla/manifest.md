@@ -792,6 +792,8 @@ In dev, env-aware resolution yields `require_login=false` AND `access_policy=inv
 
 **Validation.** Unknown `access_policy` values are rejected at parse time (`MANIFEST_INVALID`). Use `dibbla manifest validate` to catch typos in CI.
 
+**Who may change it.** On an app that already exists, a deploy that would change who can open it (`require_login`, `access_policy`, scopes or email domains, by flag or in `dibbla.yaml`) needs an organization owner or admin, or the app's owner. Anyone else's deploy is refused with `FORBIDDEN` and the app is left as it was. A deploy that repeats the app's current settings goes through for anyone who may deploy, and so does setting them on a new app.
+
 ---
 
 ## 13.5. Publishing a tool server as an MCP (`mcp:`)
