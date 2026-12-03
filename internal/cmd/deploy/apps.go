@@ -71,7 +71,8 @@ leaves the others as they are; "" sets a field back to the default.
   --login-button-style      rounded, square or pill
   --login-terms-url         link to the app's terms, https://
   --login-privacy-url       link to the app's privacy policy, https://
-  --login-reset             every field back to the default, except those dibbla.yaml sets
+  --login-reset             every field back to the default, mail texts included,
+                            except those dibbla.yaml sets
   dibbla apps update myapp --login-primary-color "#1A73E8" --login-welcome "Sign in with your work account"
   dibbla apps update myapp --login-background-color "#FFFFFF" --login-text-color "#1F1F1F" --login-button-style pill
   dibbla apps update myapp --login-terms-url https://example.com/terms --login-privacy-url https://example.com/privacy
@@ -80,6 +81,23 @@ Quote colours: most shells read # as a comment. A refused value names the
 field and why (not a colour, too little contrast, not https) and changes
 nothing; exit code 5. A field dibbla.yaml (login:) sets can only be changed
 there: the command says so and exits with code 6. 'dibbla apps get' shows it.
+
+The app's own mail texts: the account mails the app's sign-in sends can have
+the app's own subject and text. The mails are verify (confirm the address
+after signing up), existing (someone signed up with an address that already
+has an account) and reset (forgot password).
+  --login-email-<mail>-subject  one line, up to 120 characters; may use {app_name}
+  --login-email-<mail>-body     plain text, up to 2000 characters, never HTML;
+                                must contain {link} (on a line of its own it is
+                                the mail's button); may use {app_name}, and
+                                {expires_at} (verify, reset) or {sign_in_methods}
+                                (existing)
+  dibbla apps update myapp --login-email-verify-subject "Welcome to {app_name}" \
+    --login-email-verify-body $'Confirm your address to get started.\n\n{link}'
+  dibbla apps update myapp --login-email-verify-body ""   # back to the standard words
+The mail is laid out in the app's name, icon and colours for you. Every wrong
+text is reported at once with its flag and reason; nothing is changed. A text
+dibbla.yaml sets (login.email.verify.subject) is changed there instead.
 
 Variables are changed by name: -e and --env-file set the ones they name,
 --unset removes one, and every other variable and every secret stays as it
