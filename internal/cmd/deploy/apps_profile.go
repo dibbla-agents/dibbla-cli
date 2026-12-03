@@ -37,6 +37,13 @@ var loginFlags = []struct{ flag, field, help string }{
 	{"login-button-style", "button_style", "Sign-in page buttons: rounded, square or pill (\"\" = default)"},
 	{"login-terms-url", "terms_url", "Link to the app's terms on the sign-in page, https:// (\"\" = none)"},
 	{"login-privacy-url", "privacy_url", "Link to the app's privacy policy on the sign-in page, https:// (\"\" = none)"},
+	// The app's own mail texts (DIB-2122).
+	{"login-email-verify-subject", "email.verify.subject", "Subject of the email verification mail, one line, up to 120 characters; may use {app_name} (\"\" = standard words)"},
+	{"login-email-verify-body", "email.verify.body", "Text of the email verification mail, plain text up to 2000 characters; must contain {link}; may use {app_name}, {expires_at} (\"\" = standard words)"},
+	{"login-email-existing-subject", "email.existing.subject", "Subject of the 'you already have an account' mail; may use {app_name} (\"\" = standard words)"},
+	{"login-email-existing-body", "email.existing.body", "Text of the 'you already have an account' mail; must contain {link}; may use {app_name}, {sign_in_methods} (\"\" = standard words)"},
+	{"login-email-reset-subject", "email.reset.subject", "Subject of the password reset mail; may use {app_name} (\"\" = standard words)"},
+	{"login-email-reset-body", "email.reset.body", "Text of the password reset mail; must contain {link}; may use {app_name}, {expires_at} (\"\" = standard words)"},
 }
 
 // loginFlagFor names a field the way the person typed it.
@@ -49,6 +56,9 @@ func loginFlagFor(field string) string {
 	return field
 }
 
+// loginLockedReason is deploy-api's reason for a field dibbla.yaml sets.
+const loginLockedReason = "is set in dibbla.yaml (login:)"
+
 // runProfileUpdate applies the change — name first, then icon — and prints
 // the result. Returns the exit code: a field dibbla.yaml sets is the
 // server's sentence ("…is set in dibbla.yaml…") and the conflict code 6.
@@ -59,6 +69,17 @@ func runProfileUpdate(stdout, stderr io.Writer, apiURL, apiToken, alias string, 
 			switch statusErr.Code {
 			case apps.CodeAppNameSetInManifest, apps.CodeAppIconSetInManifest, apps.CodeAppLoginSetInManifest:
 				fmt.Fprintf(stderr, "%s %s\n", platform.Icon("🔒", "[LOCKED]"), statusErr.Message)
+				if statusErr.Code == apps.CodeAppLoginSetInManifest {
+					var paths []string
+					for _, d := range statusErr.Details {
+						if d.Error == "" || d.Error == loginLockedReason {
+							paths = append(paths, "login."+d.Field)
+						}
+					}
+					if len(paths) > 0 {
+						fmt.Fprintf(stderr, "   Nothing was changed. In dibbla.yaml, change %s and deploy.\n", strings.Join(paths, ", "))
+					}
+				}
 				return statusErr.ExitCode()
 			}
 			if statusErr.Code == "VALIDATION_FAILED" && len(statusErr.Details) > 0 {
@@ -123,7 +144,7 @@ func runLoginUpdate(stdout, stderr io.Writer, apiURL, apiToken, alias string, ch
 			return fail("read the sign-in appearance", err)
 		}
 		changes = map[string]string{}
-		for _, f := range apps.LoginFields {
+		for _, f := range apps.AllLoginFields {
 			if cur.Login.Get(f) == "" {
 				continue
 			}
@@ -184,6 +205,33 @@ func printLogin(stdout io.Writer, l apps.LoginAppearance) {
 			line += " (set in dibbla.yaml)"
 		}
 		fmt.Fprintln(stdout, line)
+	}
+	// The app's own mail texts (DIB-2122): the subject, and the text's first
+	// line with how long it is.
+	mailLabels := map[string]string{"verify": "Verify mail", "existing": "Account-exists mail", "reset": "Reset mail"}
+	for _, m := range apps.LoginMails {
+		t := l.Email[m]
+		if t.Subject == "" && t.Body == "" {
+			continue
+		}
+		fmt.Fprintf(stdout, "     %s:\n", mailLabels[m])
+		for _, part := range []struct{ name, v, field string }{
+			{"Subject", t.Subject, "email." + m + ".subject"},
+			{"Text", t.Body, "email." + m + ".body"},
+		} {
+			if part.v == "" {
+				fmt.Fprintf(stdout, "       %-8s (standard words)\n", part.name+":")
+				continue
+			}
+			v := part.v
+			if lines := strings.Split(v, "\n"); len(lines) > 1 {
+				v = fmt.Sprintf("%s … (%d lines)", lines[0], len(lines))
+			}
+			if l.Locked(part.field) {
+				v += " (set in dibbla.yaml)"
+			}
+			fmt.Fprintf(stdout, "       %-8s %s\n", part.name+":", v)
+		}
 	}
 }
 

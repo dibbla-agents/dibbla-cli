@@ -26,9 +26,18 @@ func (ls *loginServer) handler(t *testing.T) http.HandlerFunc {
 		w.Header().Set("Content-Type", "application/json")
 		writeProfile := func() {
 			login := map[string]any{"locked_fields": ls.locked}
+			email := map[string]map[string]string{}
 			for k, v := range ls.login {
+				if p := strings.SplitN(k, ".", 3); len(p) == 3 && p[0] == "email" {
+					if email[p[1]] == nil {
+						email[p[1]] = map[string]string{}
+					}
+					email[p[1]][p[2]] = v
+					continue
+				}
 				login[k] = v
 			}
+			login["email"] = email
 			if ls.login["primary_color"] != "" {
 				login["button_text_color"] = "#FFFFFF"
 			}
@@ -38,8 +47,22 @@ func (ls *loginServer) handler(t *testing.T) http.HandlerFunc {
 		case "GET /api/deploy/deployments/myapp/profile":
 			writeProfile()
 		case "PUT /api/deploy/deployments/myapp/profile/login":
-			var body map[string]string
-			_ = json.NewDecoder(r.Body).Decode(&body)
+			// The page's fields flat, the mail texts nested under email;
+			// kept here as email.<mail>.<part>.
+			var wire map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&wire)
+			body := map[string]string{}
+			for k, v := range wire {
+				if k != "email" {
+					body[k], _ = v.(string)
+					continue
+				}
+				for mail, parts := range v.(map[string]any) {
+					for part, pv := range parts.(map[string]any) {
+						body["email."+mail+"."+part], _ = pv.(string)
+					}
+				}
+			}
 			ls.bodies = append(ls.bodies, body)
 			for _, f := range ls.locked {
 				if _, ok := body[f]; ok {
@@ -51,6 +74,20 @@ func (ls *loginServer) handler(t *testing.T) http.HandlerFunc {
 					}})
 					return
 				}
+			}
+			var bad []map[string]string
+			for _, f := range apps.LoginEmailFields {
+				if v, ok := body[f]; ok && strings.HasSuffix(f, ".body") && v != "" && !strings.Contains(v, "{link}") {
+					bad = append(bad, map[string]string{"field": f, "error": "must contain {link}, the link that confirms the address; on a line of its own it becomes the button."})
+				}
+				if v, ok := body[f]; ok && strings.Contains(v, "<") {
+					bad = append(bad, map[string]string{"field": f, "error": "must be plain text, without HTML; the mail is laid out in the app's look for you."})
+				}
+			}
+			if len(bad) > 0 {
+				w.WriteHeader(http.StatusBadRequest)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": "VALIDATION_FAILED", "message": "refused", "details": bad}})
+				return
 			}
 			if v, ok := body["primary_color"]; ok && v == "blue" {
 				w.WriteHeader(http.StatusBadRequest)
@@ -169,5 +206,92 @@ func TestPrintLogin_DefaultIsOneLine(t *testing.T) {
 	printLogin(&out, apps.LoginAppearance{})
 	if out.String() != "   Sign-in:  default\n" {
 		t.Errorf("%q", out.String())
+	}
+}
+
+// The app's own mail texts (DIB-2122): --login-email-* flags reach the PUT
+// nested under email, and `apps get` shows them.
+func TestRunProfileUpdate_SetsTheAppsMailText(t *testing.T) {
+	ls := &loginServer{login: map[string]string{}}
+	srv := httptest.NewServer(ls.handler(t))
+	defer srv.Close()
+	var out, errb bytes.Buffer
+	code := runProfileUpdate(&out, &errb, srv.URL, "tok", "myapp", profileChange{login: map[string]string{
+		"email.verify.subject": "Välkommen till {app_name}",
+		"email.verify.body":    "Hej!\n\n{link}",
+	}})
+	if code != 0 {
+		t.Fatalf("code %d: %s", code, errb.String())
+	}
+	want := map[string]string{"email.verify.subject": "Välkommen till {app_name}", "email.verify.body": "Hej!\n\n{link}"}
+	if len(ls.bodies) != 1 || !reflect.DeepEqual(ls.bodies[0], want) {
+		t.Errorf("server got %v, want %v", ls.bodies, want)
+	}
+	for _, w := range []string{"Verify mail:", "Subject: Välkommen till {app_name}", "Text:    Hej! … (3 lines)"} {
+		if !strings.Contains(out.String(), w) {
+			t.Errorf("output lacks %q:\n%s", w, out.String())
+		}
+	}
+}
+
+func TestRunProfileUpdate_MailTextRefusalsAllAtOnce(t *testing.T) {
+	ls := &loginServer{login: map[string]string{}}
+	srv := httptest.NewServer(ls.handler(t))
+	defer srv.Close()
+	var out, errb bytes.Buffer
+	code := runProfileUpdate(&out, &errb, srv.URL, "tok", "myapp", profileChange{login: map[string]string{
+		"email.verify.body": "Confirm your address.",
+		"email.reset.body":  "<b>Reset</b> {link}",
+	}})
+	if code != 5 {
+		t.Errorf("code = %d, want 5", code)
+	}
+	for _, w := range []string{"--login-email-verify-body: must contain {link}", "--login-email-reset-body: must be plain text"} {
+		if !strings.Contains(errb.String(), w) {
+			t.Errorf("stderr lacks %q:\n%s", w, errb.String())
+		}
+	}
+	if len(ls.login) != 0 {
+		t.Errorf("a refused change was stored: %v", ls.login)
+	}
+}
+
+func TestRunProfileUpdate_MailTextLockedNamesTheManifestPath(t *testing.T) {
+	ls := &loginServer{login: map[string]string{"email.verify.subject": "From yaml"}, locked: []string{"email.verify.subject"}}
+	srv := httptest.NewServer(ls.handler(t))
+	defer srv.Close()
+	var out, errb bytes.Buffer
+	code := runProfileUpdate(&out, &errb, srv.URL, "tok", "myapp", profileChange{login: map[string]string{"email.verify.subject": "Hi"}})
+	if code != 6 {
+		t.Errorf("code = %d, want 6", code)
+	}
+	for _, w := range []string{"(email.verify.subject) is set in dibbla.yaml (login:)", "In dibbla.yaml, change login.email.verify.subject and deploy."} {
+		if !strings.Contains(errb.String(), w) {
+			t.Errorf("stderr lacks %q:\n%s", w, errb.String())
+		}
+	}
+}
+
+func TestRunProfileUpdate_LoginResetIncludesMailTexts(t *testing.T) {
+	ls := &loginServer{login: map[string]string{"title": "Acme", "email.verify.body": "Hi {link}", "email.reset.subject": "Locked"}, locked: []string{"email.reset.subject"}}
+	srv := httptest.NewServer(ls.handler(t))
+	defer srv.Close()
+	var out, errb bytes.Buffer
+	if code := runProfileUpdate(&out, &errb, srv.URL, "tok", "myapp", profileChange{loginReset: true}); code != 0 {
+		t.Fatalf("code %d: %s", code, errb.String())
+	}
+	if want := map[string]string{"title": "", "email.verify.body": ""}; len(ls.bodies) != 1 || !reflect.DeepEqual(ls.bodies[0], want) {
+		t.Errorf("server got %v, want %v", ls.bodies, want)
+	}
+	if !strings.Contains(out.String(), "Kept, because dibbla.yaml (login:) sets them: email.reset.subject") {
+		t.Errorf("output:\n%s", out.String())
+	}
+}
+
+func TestLoginWireBodyNestsTheMailTexts(t *testing.T) {
+	got := apps.LoginWireBody(map[string]string{"title": "A", "email.reset.body": "x {link}"})
+	want := map[string]any{"title": "A", "email": map[string]any{"reset": map[string]any{"body": "x {link}"}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v", got)
 	}
 }
