@@ -1431,7 +1431,7 @@ Secrets have three scopes:
 - **Deployment-wide** (`--deployment <alias>` or `-d <alias>`, no `--service`) — visible to every service in the deployment.
 - **Per-service** (`-d <alias> --service <name>` or `-s <name>`) — visible only to the named service container, not to its peers.
 
-Precedence at deploy time (highest wins): per-service > deployment-wide > global. So a `DATABASE_URL` set globally can be overridden for one deployment by `dibbla secrets set DATABASE_URL -d myapp`, and that in turn can be overridden for the worker container by `dibbla secrets set DATABASE_URL -d myapp --service worker` (each run by the person, value pasted at the hidden prompt — or `dibbla secrets request` with the same flags, for a link where the value is entered in the browser).
+Precedence at deploy time (highest wins): per-service > deployment-wide > global. So a `DATABASE_URL` set globally can be overridden for one deployment by `dibbla secrets set DATABASE_URL -d myapp`, and that in turn can be overridden for the worker container by `dibbla secrets set DATABASE_URL -d myapp --service worker` (each run by the person, value pasted at the hidden prompt — or, if they prefer a link, `dibbla secrets request` with the same flags, where the value is entered in the browser).
 
 `--service` requires `--deployment`. Setting `--service` without `-d` is rejected client-side. Service names follow the regex `^[a-z][a-z0-9-]{0,29}$`.
 
@@ -1448,19 +1448,20 @@ Precedence at deploy time (highest wins): per-service > deployment-wide > global
 
 | Item | Details |
 |------|---------|
-| **Usage** | `dibbla secrets set <name> [value] [-d <alias>] [-s <service>]` |
+| **Usage** | `dibbla secrets set <name> [value] [-d <alias>] [-s <service>] [--multiline]` |
 | **Arguments** | `name` (required), `value` (optional — leave it out) |
 | **Flags** | `--deployment`, `-d` — attach to deployment; omit for global. Works for an alias that has not been deployed yet, so an app's secrets are set before its first deploy. |
 | | `--service`, `-s` — scope to a single service (requires `-d`) |
-| **The value** | Leave the argument out. At a terminal the CLI asks `Value for NAME (input hidden): paste it, then press Enter on an empty line:` and reads without echo, line by line up to the empty line — so a pasted multi-line key is read whole and nothing is left for the shell. Without a terminal it reads stdin to its end: a pipe, or a file — `dibbla secrets set TLS_KEY -d myapp < tls.key`. Surrounding whitespace is trimmed. A value given as the argument still works but prints a warning on stderr: it is in the shell history, and if an AI assistant ran the command, in its transcript. The value is never printed. |
-| **Who runs it** | The person, in their own terminal — or the console's Secrets page. An agent never supplies the value: it runs `secrets request` and hands the person the link. |
+| | `--multiline` — at the prompt, a value on several lines, ended by an empty line |
+| **The value** | Leave the argument out. At a terminal the CLI asks `Value for NAME (hidden): paste it and press Enter.` and reads without echo: one Enter saves. It shows none of the value — only a count (`42 characters received`) that grows as a paste arrives — and answers `Saved NAME (42 characters)`. Enter with nothing pasted asks again; Ctrl-C cancels and saves nothing. A paste on several lines is kept whole, so nothing is left for the shell; to type or paste a value line by line, add `--multiline` and end it with an empty line. Without a terminal it reads stdin to its end: a pipe, or a file — `dibbla secrets set TLS_KEY -d myapp < tls.key`. Surrounding whitespace is trimmed. A value given as the argument still works but prints a warning on stderr: it is in the shell history, and if an AI assistant ran the command, in its transcript. The value is never printed. |
+| **Who runs it** | The person, in their own terminal — or the console's Secrets page. An agent never supplies the value: it says so, and offers this command first and a `secrets request` link second — creating the link only when the person chooses it. |
 | **Example** | `dibbla secrets set STRIPE_API_KEY -d myapp` · `dibbla secrets set NPM_TOKEN -d myapp -s web` |
 | **When it takes effect** | The running app gets the value on its next restart; the output ends with `Takes effect on restart: dibbla apps restart <alias>` (with `--service` for a service's secret). A global secret reaches each app on its next deploy: `Reaches each app on its next deploy.` The same goes for `secrets import`. |
 | **Notes** | Per-service secrets stack on top of deployment-wide and global; the higher-precedence value wins inside the service container. |
 
 ### secrets request
 
-A link where the person enters a secret's value in the browser, signed in to the console. The value goes straight into the secrets store; it never passes through the terminal, the shell history or an AI assistant's transcript, and the command never sees it. **The agent's way to get a secret set** (DIB-1343).
+A link where the person enters a secret's value in the browser, signed in to the console. The value goes straight into the secrets store; it never passes through the terminal, the shell history or an AI assistant's transcript, and the command never sees it. The second of the two ways an agent offers, after the person's own `secrets set` — run only when the person chooses a link (DIB-1343, DIB-2029).
 
 | Item | Details |
 |------|---------|
@@ -1529,7 +1530,7 @@ Removed. A secret is write-only: Dibbla never hands out its value — not to the
 |------|---------|
 | **Usage** | `dibbla secrets get <name>` still exists only to explain this: it prints `a secret's value cannot be read back — secrets are write-only on Dibbla` and exits `1`. |
 | **Server** | `GET /secrets/{name}` answers `410 SECRET_VALUE_NOT_READABLE` to every client, older CLIs included. |
-| **Instead** | `dibbla secrets list [-d <alias>]` — which secrets exist; `dibbla secrets set <name> [-d <alias>]` — change one in your own terminal. When a task needs a secret's value, do not look for a way to read it: request it (`dibbla secrets request <name> -d <alias>`) and the person enters it on the page. Never have a secret value pasted through an AI assistant. |
+| **Instead** | `dibbla secrets list [-d <alias>]` — which secrets exist; `dibbla secrets set <name> [-d <alias>]` — change one in your own terminal. When a task needs a secret's value, do not look for a way to read it: the person enters it — their own `dibbla secrets set <name> -d <alias>`, or a link they chose (`dibbla secrets request <name> -d <alias>`). Never have a secret value pasted through an AI assistant. |
 
 ## env
 
@@ -1553,7 +1554,7 @@ Values live in Dibbla, names live in the code. Variables and secrets are injecte
 | **Output** | Names and counts only, never values: `3 variable(s) from Dibbla (app shop) — 2 inline, 1 platform`, then `2 secret(s) by name only — Dibbla never hands out a secret's value; fill in development values (N already set here)`, the plain variables that look like secrets (`STRIPE_SECRET_KEY look like secrets but are plain env vars … Promote each to a secret with a new value: 'dibbla env promote NAME -d shop'`), the secret lines it kept with your values, and the `.gitignore` line if it added one. |
 | **Roles** | Owner, admin or developer. A viewer gets `403 ROLE_FORBIDDEN`. |
 | **Exit codes** | `0` written; `5` not a linked folder and no `-d`, or `--stdout` together with `--json`; API errors map like every other command (`403`/`404` → non-zero with the server's message). |
-| **New secret** | The value goes in through `dibbla secrets request NAME -d <alias>` (the person enters it on the page; or their own `dibbla secrets set`, or the console — never pasted through an AI assistant) → add `NAME= # what it is` to `.env.example` → `dibbla env pull` adds the empty line → fill in a development value. Never `.env.local` by hand as the only place: the running app would not have it. |
+| **New secret** | The person enters the value — their own `dibbla secrets set NAME -d <alias>`, a `dibbla secrets request` link they chose, or the console; never pasted through an AI assistant → add `NAME= # what it is` to `.env.example` → `dibbla env pull` adds the empty line → fill in a development value. Never `.env.local` by hand as the only place: the running app would not have it. |
 
 ### env promote
 
@@ -2061,8 +2062,8 @@ An admin exposes a managed data source to agents (Console → MCP, with a min ro
 | Db | `dibbla db restore <name> -f <file>` | Restore from dump |
 | Db | `dibbla db connect <name> [-q]` | Connection string — its password is your API token; an agent uses it only inside `$(...)` |
 | Secrets | `dibbla secrets list [-d alias]` | List global or app secrets |
-| Secrets | `dibbla secrets request <name> [-d alias] [--title …] [--why …]` | A link where the person enters the value — the agent's way; `--status <id> --wait` to wait |
-| Secrets | `dibbla secrets set <name> [-d alias]` | Create/update secret — run by the person, value at a hidden prompt |
+| Secrets | `dibbla secrets request <name> [-d alias] [--title …] [--why …]` | A one-time link where the person enters the value in Dibbla Console — when they chose it; `--status <id> --wait` to wait |
+| Secrets | `dibbla secrets set <name> [-d alias]` | Create/update secret — run by the person: paste, one Enter (`--multiline` for several lines); shows a character count, never the value |
 | Env | `dibbla env promote <name> [-d alias]` | Plain env var → secret, with a new value entered on a page; env var removed, app restarted |
 | Secrets | `dibbla secrets import <file> [-d alias] [--dry-run]` | Bulk-load a `.env` file into secrets (no redeploy) |
 | Secrets | `dibbla secrets get <name>` | Removed — secrets are write-only; explains and exits 1 |

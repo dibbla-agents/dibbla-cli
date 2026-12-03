@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/dibbla-agents/dibbla-cli/internal/apps"
 	"github.com/dibbla-agents/dibbla-cli/internal/config"
@@ -32,8 +33,8 @@ var secretsCmd = &cobra.Command{
 A secret is write-only: Dibbla never hands out its value — not to this CLI, not
 to an API, not to an AI assistant. The app gets it in its environment when it
 runs. To change one, set a new value: 'secrets set' in your own terminal, or
-'secrets request' for a link where the value is entered in the browser — the
-way an AI assistant asks for one without ever seeing it.`,
+'secrets request' for a one-time link where the value is entered in Dibbla
+Console. An AI assistant offers both and never sees the value.`,
 }
 
 var secretsListCmd = &cobra.Command{
@@ -53,15 +54,26 @@ restart ("restart needed"). The same list as 'dibbla apps get' and
 var secretsSetCmd = &cobra.Command{
 	Use:   "set <name> [value]",
 	Short: "Create or update a secret",
-	Long: `Set a secret by name. Leave the value out: at a terminal you are asked for it
-and it is not echoed (paste it, then press Enter on an empty line); otherwise
-stdin is read to its end (a pipe, or a file: < key.pem). A value typed as an
-argument still works, but it lands in your shell history — and, when an AI
-assistant runs the command, in its transcript — so the CLI warns about it.
+	Long: `Set a secret by name. Leave the value out: at a terminal you are asked for it,
+paste it and press Enter once. The value is never shown — the prompt counts the
+characters it receives, and the answer says how many were saved. Enter with
+nothing pasted asks again; Ctrl-C cancels.
 
-An AI assistant does not run this with a value: it runs 'dibbla secrets request',
-and you enter the value in the browser. Use --deployment to attach to an app;
-it works before the app's first deploy.`,
+A value on several lines (a PEM key, a JSON key file): add --multiline and end
+it with an empty line, or read it from a file (< key.pem). Otherwise stdin is
+read to its end (a pipe, or a file). A value typed as an argument still works,
+but it lands in your shell history — and, when an AI assistant runs the
+command, in its transcript — so the CLI warns about it.
+
+An AI assistant does not run this with a value. It tells you it will not handle
+the value, and offers two ways: run this command yourself, or a one-time link
+where you enter the value in Dibbla Console ('dibbla secrets request').
+Use --deployment to attach to an app; it works before the app's first deploy.
+
+Examples:
+  dibbla secrets set STRIPE_API_KEY -d shop
+  dibbla secrets set TLS_KEY -d shop --multiline
+  dibbla secrets set TLS_KEY -d shop < tls.key`,
 	Args: cobra.RangeArgs(1, 2),
 	Run:  runSecretsSet,
 }
@@ -123,6 +135,7 @@ var (
 	secretsDeleteDeployment string
 	secretsListService      string
 	secretsSetService       string
+	secretsSetMultiline     bool
 	secretsGetService       string
 	secretsDeleteService    string
 	secretsDeleteYes        bool
@@ -143,6 +156,7 @@ func init() {
 	secretsListCmd.Flags().StringVarP(&secretsListService, "service", "s", "", "Scope to a single service in the deployment (requires -d)")
 	secretsSetCmd.Flags().StringVarP(&secretsSetDeployment, "deployment", "d", "", "Attach secret to this deployment (omit for global)")
 	secretsSetCmd.Flags().StringVarP(&secretsSetService, "service", "s", "", "Scope secret to a single service (requires -d)")
+	secretsSetCmd.Flags().BoolVar(&secretsSetMultiline, "multiline", false, "At the prompt, take a value on several lines, ended by an empty line")
 	secretsGetCmd.Flags().StringVarP(&secretsGetDeployment, "deployment", "d", "", "Get deployment-scoped secret")
 	secretsGetCmd.Flags().StringVarP(&secretsGetService, "service", "s", "", "Scope to a single service entry (requires -d)")
 	secretsDeleteCmd.Flags().StringVarP(&secretsDeleteDeployment, "deployment", "d", "", "Delete deployment-scoped secret")
@@ -247,9 +261,16 @@ func scopeLabel(deployment, service string) string {
 func runSecretsSet(cmd *cobra.Command, args []string) {
 	fd := os.Stdin.Fd()
 	os.Exit(runSecretsSetCore(os.Stdout, os.Stderr, secretsSetInput{
-		Args: args, Deployment: secretsSetDeployment, Service: secretsSetService,
+		Args: args, Deployment: secretsSetDeployment, Service: secretsSetService, Multiline: secretsSetMultiline,
 		Stdin: os.Stdin, StdinIsTerminal: isatty.IsTerminal(fd),
-		ReadHiddenLine: func() ([]byte, error) { return term.ReadPassword(int(fd)) },
+		ReadHiddenValue: func(w io.Writer, name string, multiline bool) (string, error) {
+			state, err := term.MakeRaw(int(fd))
+			if err != nil {
+				return "", err
+			}
+			defer term.Restore(int(fd), state)
+			return readHiddenValue(os.Stdin, w, name, multiline)
+		},
 		Set: func(name, value, deployment, service string) (*secrets.SecretCreateResponse, error) {
 			cfg := config.Load()
 			requireToken(cfg)
@@ -261,12 +282,15 @@ func runSecretsSet(cmd *cobra.Command, args []string) {
 type secretsSetInput struct {
 	Args                []string
 	Deployment, Service string
+	// Multiline: at the prompt, the value ends at an empty line, not at Enter.
+	Multiline bool
 	// Stdin is read to its end when it is not a terminal (a pipe, < file).
 	Stdin           io.Reader
 	StdinIsTerminal bool
-	// ReadHiddenLine reads one line from the terminal without echoing it.
-	ReadHiddenLine func() ([]byte, error)
-	Set            func(name, value, deployment, service string) (*secrets.SecretCreateResponse, error)
+	// ReadHiddenValue asks for the value at the terminal without echoing it
+	// (readHiddenValue in raw mode).
+	ReadHiddenValue func(w io.Writer, name string, multiline bool) (string, error)
+	Set             func(name, value, deployment, service string) (*secrets.SecretCreateResponse, error)
 }
 
 // runSecretsSetCore is `dibbla secrets set`. It never writes the value to
@@ -286,30 +310,15 @@ func runSecretsSetCore(stdout, stderr io.Writer, in secretsSetInput) int {
 		fmt.Fprintf(stderr, "%s The value was given on the command line, so it is now in your shell history — and, if an AI assistant ran this command, in its transcript.\n", platform.Icon("⚠️", "[!]"))
 		fmt.Fprintf(stderr, "  Next time leave it out and paste it when asked (dibbla secrets set %s%s), or use 'dibbla secrets request %s%s' to enter it in the browser.\n", name, scopeFlags(in.Deployment, in.Service), name, scopeFlags(in.Deployment, in.Service))
 	case in.StdinIsTerminal:
-		// A person at a terminal: the value is read without echo, a line at
-		// a time, until an empty line. Not just the first line: a pasted PEM
-		// key or JSON key file would otherwise leave every line after the
-		// first in the terminal's buffer, where the shell reads it as
-		// commands — and keeps it in history.
-		fmt.Fprintf(stderr, "Value for %s (input hidden): paste it, then press Enter on an empty line: ", name)
-		var lines []string
-		for {
-			line, err := in.ReadHiddenLine()
-			if err != nil && !errors.Is(err, io.EOF) {
-				fmt.Fprintln(stderr)
-				fmt.Fprintf(stderr, "%s Failed to read the value: %v\n", bad, err)
-				return 1
-			}
-			text := strings.TrimRight(string(line), "\r")
-			if text != "" {
-				lines = append(lines, text)
-			}
-			if text == "" || err != nil {
-				break
-			}
+		v, err := in.ReadHiddenValue(stderr, name, in.Multiline)
+		if errors.Is(err, errSecretPromptCancelled) {
+			return 1
 		}
-		fmt.Fprintln(stderr)
-		value = strings.TrimSpace(strings.Join(lines, "\n"))
+		if err != nil {
+			fmt.Fprintf(stderr, "%s Failed to read the value: %v\n", bad, err)
+			return 1
+		}
+		value = v
 	default:
 		raw, err := io.ReadAll(in.Stdin)
 		if err != nil {
@@ -319,12 +328,9 @@ func runSecretsSetCore(stdout, stderr io.Writer, in secretsSetInput) int {
 		value = strings.TrimSpace(strings.ReplaceAll(string(raw), "\r\n", "\n"))
 	}
 	if value == "" {
-		fmt.Fprintf(stderr, "%s Error: secret value is required (paste it when asked, or pipe it on stdin; or let the person enter it: dibbla secrets request %s)\n", bad, name)
+		fmt.Fprintf(stderr, "%s Nothing was saved: the value is empty. Run it again and paste the value when asked (or pipe it on stdin, or read it from a file: < key.pem).\n", bad)
 		return 1
 	}
-
-	fmt.Fprintf(stdout, "%s Setting secret '%s'...\n", platform.Icon("🌱", "[>]"), name)
-	fmt.Fprintln(stdout)
 
 	res, err := in.Set(name, value, in.Deployment, in.Service)
 	if err != nil {
@@ -332,8 +338,9 @@ func runSecretsSetCore(stdout, stderr io.Writer, in secretsSetInput) int {
 		return 1
 	}
 
-	fmt.Fprintf(stdout, "%s %s\n", platform.Icon("✅", "[OK]"), res.Message)
-	fmt.Fprintf(stdout, "  Secret: %s\n", res.Secret.Name)
+	// The count tells the person the whole value arrived; nothing of the value
+	// itself is shown (DIB-2029).
+	fmt.Fprintf(stdout, "%s Saved %s (%s)\n", platform.Icon("✅", "[OK]"), res.Secret.Name, plural(utf8.RuneCountInString(value), "character"))
 	if res.Secret.DeploymentAlias != "" {
 		fmt.Fprintf(stdout, "  Deployment: %s\n", res.Secret.DeploymentAlias)
 	}

@@ -461,7 +461,7 @@ services:
 ```
 
 A secret never goes in `environment:` — not literally, not through `${VAR}`.
-The person enters it (`dibbla secrets request SENTRY_DSN -d myapp` gives them the link) and it reaches
+The person enters it (their own `dibbla secrets set SENTRY_DSN -d myapp`, or a `dibbla secrets request` link they chose) and it reaches
 every service without a line here; an `environment:` entry of the same name is
 refused (`ENV_SHADOWS_SECRET`).
 
@@ -879,7 +879,7 @@ Rules:
 - `${VAR}` with no shell value AND no default — the CLI errors before upload, naming the variable. Catches typos like `${DAATBASE_URL}`.
 - Variables starting with `DIBBLA_` are **reserved** — they pass through to the server unchanged, regardless of your shell. Lets `${DIBBLA_SVC_REDIS_URL}` and friends work as documented (server fills them in at render time).
 - Use `$$` to escape — `$${LITERAL}` ships as the literal text `${LITERAL}` in the YAML the server sees.
-- **Never a secret.** The substituted value is written into the `dibbla.yaml` that is uploaded, as an env var: a name or value that looks like a secret is refused from an agent (`ENV_LOOKS_LIKE_SECRET`), and a name that is one of the app's secrets is refused from anyone (`ENV_SHADOWS_SECRET`). A secret is entered by the person — `dibbla secrets request NAME -d myapp` gives them the link — and reaches the container without a line in `environment:`.
+- **Never a secret.** The substituted value is written into the `dibbla.yaml` that is uploaded, as an env var: a name or value that looks like a secret is refused from an agent (`ENV_LOOKS_LIKE_SECRET`), and a name that is one of the app's secrets is refused from anyone (`ENV_SHADOWS_SECRET`). A secret is entered by the person — their own `dibbla secrets set NAME -d myapp`, or a `dibbla secrets request` link they chose — and reaches the container without a line in `environment:`.
 
 CI integration with GitHub Actions:
 
@@ -967,21 +967,51 @@ its output, echoes it or writes it to a file.
 
 ## Secrets
 
-**When the app needs a secret — the agent's way (`secrets request`):**
+**When the app needs a secret, the person chooses how to enter it.** An agent
+says first that it does not handle the value — it goes from the person straight
+to Dibbla — and then offers two ways, the terminal first. It creates a link only
+when the person chooses one.
+
+**1. In the person's own terminal (`secrets set`):**
 
 ```bash
-# 1. A link for the person. --title and --why are what they read on the page.
+dibbla secrets set API_KEY -d myapp                  # paste the value, press Enter once → Saved API_KEY (N characters)
+dibbla secrets set TLS_KEY -d myapp --multiline      # several lines: paste them, then Enter on an empty line
+dibbla secrets set TLS_KEY -d myapp < tls.key        # or from a file the person keeps
+dibbla secrets set API_KEY                           # without -d: an org-wide secret
+dibbla secrets set DATABASE_URL --deployment myapp   # an external database; `db create` makes its own
+dibbla secrets list -d myapp
+dibbla secrets delete API_KEY -d myapp -y
+```
+
+The prompt shows no part of the value. It counts the characters as they
+arrive, so a paste is visibly taken, and the answer says how many were saved.
+Enter with nothing pasted asks again; Ctrl-C cancels and saves nothing. It
+works before the app's first deploy.
+
+**These `set` commands are the person's.** They run them in their own terminal
+(or use the console's Secrets page) and the value goes from their clipboard or
+file straight to Dibbla. An agent never supplies the value — not as the
+argument (`dibbla secrets set API_KEY "…"`), not through `echo "…" |`; either
+puts the secret into the agent's transcript and the shell history, and the CLI
+warns when a value arrives as an argument.
+
+**2. A one-time link in Dibbla Console (`secrets request`) — when the person chose it:**
+
+```bash
+# A link for the person. --title and --why are what they read on the page.
 dibbla secrets request STRIPE_API_KEY -d myapp --title "Stripe secret key" \
   --why "The shop charges cards with it. Stripe dashboard → Developers → API keys."
 #    → prints the link, the request id (sreq_…) and when it expires (15 min)
 
-# 2. Give the person the link. Then wait — exit 0 once the value is entered,
-#    1 if they cancelled it on the page, 7 if it expired:
+# Give the person the link. Then wait — exit 0 once the value is entered,
+# 1 if they cancelled it on the page, 7 if it expired:
 dibbla secrets request --status <request-id> --wait
 ```
 
-The person opens the link signed in to the console and types the value there;
-it goes straight into the secrets store. It never passes through the terminal,
+The person opens the link signed in to Dibbla Console and types the value
+there; the page names the app and the secret, and says the value goes straight
+to Dibbla and never to the assistant. It never passes through the terminal,
 the shell history or the agent's transcript, and the command never sees it.
 Only the person who made the request can open the page — in the same
 organization, with a role that may write secrets; anyone else sees "not found".
@@ -991,34 +1021,13 @@ would arrive after the wait. A person at their own terminal can add `--wait` to
 the request itself. `--json` gives the server's document (`request_id`,
 `entry_url`, `expires_at`, `state`), never a value.
 
-**In the person's own terminal (`secrets set`):**
-
-```bash
-dibbla secrets list
-dibbla secrets set API_KEY            # asks for the value without echoing it: paste, then Enter on an empty line
-dibbla secrets delete API_KEY --yes
-dibbla secrets list -d myapp
-dibbla secrets set API_KEY -d myapp                  # works before the app's first deploy too
-dibbla secrets set DATABASE_URL --deployment myapp   # an external database; `db create` makes its own
-dibbla secrets set TLS_KEY -d myapp < tls.key        # a multi-line value, from a file the person keeps
-dibbla secrets delete API_KEY -d myapp -y
-```
-
-**These `set` commands are the person's.** They run them in their own terminal
-(or use the console's Secrets page) and the value goes from their clipboard or
-file straight to Dibbla. An agent never supplies the value — not as the
-argument (`dibbla secrets set API_KEY "…"`), not through `echo "…" |`; either
-puts the secret into the agent's transcript and the shell history, and the CLI
-warns when a value arrives as an argument. The agent's part is
-`dibbla secrets request`.
-
 A secret is write-only: there is no command that prints its value.
 `dibbla secrets get` was removed — it explains that and exits 1. The running
 app gets its secrets in its environment. (`dibbla storage credentials` prints
 no secret either: it mints a one-hour key of the person's own for one bucket,
-and the app's `STORAGE_*` secrets stay unread.) When a task needs a secret's value, request it
-(`dibbla secrets request`); never have a secret value pasted through an AI
-assistant.
+and the app's `STORAGE_*` secrets stay unread.) When a task needs a secret's value, the person enters
+it — `dibbla secrets set` in their terminal, or a `dibbla secrets request` link
+they chose; never have a secret value pasted through an AI assistant.
 
 **A plain env var that should have been a secret (`env promote`):**
 
@@ -1118,8 +1127,11 @@ not ask them to understand git, secrets or environment variables; they said
 **The app needs a new secret** (an API key for a new integration, say):
 
 ```bash
-dibbla secrets request STRIPE_API_KEY -d my-app --title "Stripe secret key"   # 1. a link: the person enters the value there — not through you
-dibbla secrets request --status <request-id> --wait                               #    exit 0 once it is entered
+# 1. The person enters the value — not through you. Offer their own terminal first:
+#      dibbla secrets set STRIPE_API_KEY -d my-app
+#    or, if they choose a link:
+dibbla secrets request STRIPE_API_KEY -d my-app --title "Stripe secret key"   # the person enters the value in Dibbla Console
+dibbla secrets request --status <request-id> --wait                               # exit 0 once it is entered
 printf 'STRIPE_API_KEY= # Stripe secret key\n' >> .env.example   # 2. the name goes into the code
 dibbla env pull                                        # 3. an empty STRIPE_API_KEY= line here — fill in a test key
 dibbla deploy -m "Stripe integration" --update         # the running app gets the real value from Dibbla

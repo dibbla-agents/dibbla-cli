@@ -493,8 +493,11 @@ func runSet(t *testing.T, in secretsSetInput) (code int, stdout, stderr string, 
 	if in.Stdin == nil {
 		in.Stdin = strings.NewReader("")
 	}
-	if in.ReadHiddenLine == nil {
-		in.ReadHiddenLine = func() ([]byte, error) { t.Fatal("prompted although stdin is not a terminal"); return nil, nil }
+	if in.ReadHiddenValue == nil {
+		in.ReadHiddenValue = func(io.Writer, string, bool) (string, error) {
+			t.Fatal("prompted although stdin is not a terminal")
+			return "", nil
+		}
 	}
 	var out, errb bytes.Buffer
 	code = runSecretsSetCore(&out, &errb, in)
@@ -520,42 +523,25 @@ func TestSecretsSetValueOnTheCommandLineWarns(t *testing.T) {
 	t.Logf("secrets set NAME VALUE, stderr:\n%s", stderr)
 }
 
-func TestSecretsSetAtATerminalAsksWithoutEcho(t *testing.T) {
-	lines := []string{setValue, ""}
-	read := 0
-	code, stdout, stderr, rec := runSet(t, secretsSetInput{Args: []string{"STRIPE_API_KEY"}, StdinIsTerminal: true,
-		ReadHiddenLine: func() ([]byte, error) { read++; return []byte(lines[read-1]), nil }})
-	if code != 0 || rec.value != setValue || read != 2 {
-		t.Fatalf("exit %d, %d reads, set %q: %s", code, read, rec.value, stderr)
+// DIB-2029: at a terminal the value is read by the prompt and the answer
+// counts its characters; nothing of the value is printed.
+func TestSecretsSetAtATerminalSavesAndCounts(t *testing.T) {
+	var gotName string
+	var gotMultiline bool
+	code, stdout, stderr, rec := runSet(t, secretsSetInput{Args: []string{"STRIPE_API_KEY"}, Deployment: "shop", Multiline: true, StdinIsTerminal: true,
+		ReadHiddenValue: func(_ io.Writer, name string, multiline bool) (string, error) {
+			gotName, gotMultiline = name, multiline
+			return setValue, nil
+		}})
+	if code != 0 || rec.value != setValue || gotName != "STRIPE_API_KEY" || !gotMultiline {
+		t.Fatalf("exit %d, set %q, prompt %q/%v: %s", code, rec.value, gotName, gotMultiline, stderr)
 	}
-	if !strings.Contains(stderr, "Value for STRIPE_API_KEY (input hidden): paste it, then press Enter on an empty line: ") {
-		t.Errorf("prompt: %q", stderr)
+	want := fmt.Sprintf("Saved STRIPE_API_KEY (%d characters)", len(setValue))
+	if !strings.Contains(stdout, want) {
+		t.Errorf("stdout lacks %q:\n%s", want, stdout)
 	}
 	if strings.Contains(stdout+stderr, setValue) || strings.Contains(stderr, "shell history") {
 		t.Errorf("stdout %q stderr %q", stdout, stderr)
-	}
-}
-
-// A pasted multi-line value is read to its end, so none of it is left in the
-// terminal for the shell to run as commands.
-func TestSecretsSetAtATerminalReadsAPastedKeyToTheEmptyLine(t *testing.T) {
-	pem := []string{"-----BEGIN PRIVATE KEY-----", "MIIEvQIBADANBgkqhkiG9w0BAQEFAASC", "-----END PRIVATE KEY-----"}
-	feed := append(append([]string{}, pem...), "", "echo should-not-be-read")
-	read := 0
-	code, stdout, stderr, rec := runSet(t, secretsSetInput{Args: []string{"TLS_KEY"}, Deployment: "shop", StdinIsTerminal: true,
-		ReadHiddenLine: func() ([]byte, error) { read++; return []byte(feed[read-1] + "\r"), nil }})
-	if code != 0 || rec.value != strings.Join(pem, "\n") || read != 4 {
-		t.Fatalf("exit %d, %d reads, value %q: %s", code, read, rec.value, stderr)
-	}
-	if strings.Contains(stdout+stderr, "MIIEvQ") {
-		t.Error("the key reached the terminal")
-	}
-
-	// End of input (Ctrl-D) ends it too.
-	code, _, _, rec = runSet(t, secretsSetInput{Args: []string{"K"}, StdinIsTerminal: true,
-		ReadHiddenLine: func() ([]byte, error) { return []byte(setValue), io.EOF }})
-	if code != 0 || rec.value != setValue {
-		t.Errorf("EOF: exit %d, value %q", code, rec.value)
 	}
 }
 
@@ -571,13 +557,17 @@ func TestSecretsSetReadsAPipeToItsEnd(t *testing.T) {
 }
 
 func TestSecretsSetEmptyValueSendsNothing(t *testing.T) {
-	code, _, stderr, rec := runSet(t, secretsSetInput{Args: []string{"K"}, StdinIsTerminal: true,
-		ReadHiddenLine: func() ([]byte, error) { return nil, nil }})
-	if code != 1 || rec.calls != 0 || !strings.Contains(stderr, "secret value is required") {
+	code, _, stderr, rec := runSet(t, secretsSetInput{Args: []string{"K"}, Stdin: strings.NewReader("\n")})
+	if code != 1 || rec.calls != 0 || !strings.Contains(stderr, "Nothing was saved: the value is empty") {
 		t.Errorf("exit %d, %d calls: %s", code, rec.calls, stderr)
 	}
 	code, _, stderr, rec = runSet(t, secretsSetInput{Args: []string{"K"}, StdinIsTerminal: true,
-		ReadHiddenLine: func() ([]byte, error) { return nil, errors.New("not a terminal") }})
+		ReadHiddenValue: func(io.Writer, string, bool) (string, error) { return "", errSecretPromptCancelled }})
+	if code != 1 || rec.calls != 0 || stderr != "" {
+		t.Errorf("cancelled: exit %d, %d calls: %q", code, rec.calls, stderr)
+	}
+	code, _, stderr, rec = runSet(t, secretsSetInput{Args: []string{"K"}, StdinIsTerminal: true,
+		ReadHiddenValue: func(io.Writer, string, bool) (string, error) { return "", errors.New("not a terminal") }})
 	if code != 1 || rec.calls != 0 || !strings.Contains(stderr, "Failed to read the value") {
 		t.Errorf("read error: exit %d, %d calls: %s", code, rec.calls, stderr)
 	}
