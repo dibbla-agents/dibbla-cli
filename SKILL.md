@@ -24,16 +24,23 @@ in by another door. Every example below follows them.
 - **Never type a secret's value into a command:** not `dibbla secrets set NAME value`,
   not a secret in `-e` / `--env-file` / `dibbla.yaml` `environment:`, not
   `echo "…" | dibbla secrets set NAME`.
-- **When a task needs a secret, ask for it with a link.** Run
-  `dibbla secrets request NAME -d <alias> --title "…" --why "…"` (it works before
-  the app's first deploy), give the person the link it prints, and wait with
-  `dibbla secrets request --status <id> --wait` — it exits 0 once the value is
-  entered. The person types the value on a signed-in Dibbla page; it never
-  passes through you, and the command never sees it. `--title` and `--why` are
-  what the person reads there: what the secret is, why the app needs it, where
-  to find it. `dibbla secrets set NAME -d <alias>` is the person's own command,
-  value pasted at its hidden prompt; a file of secrets they wrote goes in with
-  `dibbla secrets import <file> -d <alias>`, which never prints a value.
+- **When a task needs a secret, the person chooses how to enter it.** Say
+  first that you do not handle the value — it goes from them straight to
+  Dibbla, never through you. Then offer two ways, the terminal first:
+  1. they run `dibbla secrets set NAME -d <alias>` in their own terminal, paste
+     the value and press Enter (a value on several lines: add `--multiline`, or
+     read it from a file with `< key.pem`). The prompt counts the characters it
+     receives and shows none of them; it answers `Saved NAME (N characters)`.
+  2. a one-time link where they enter the value in Dibbla Console. Only once
+     they choose it, run `dibbla secrets request NAME -d <alias> --title "…" --why "…"`
+     (it works before the app's first deploy), give them the link it prints,
+     and wait with `dibbla secrets request --status <id> --wait` — it exits 0
+     once the value is entered. `--title` and `--why` are what the person reads
+     there: what the secret is, why the app needs it, where to find it.
+
+  Do not create a link the person has not asked for. A file of secrets they
+  wrote goes in with `dibbla secrets import <file> -d <alias>`, which never
+  prints a value.
 - **A plain env var that should be a secret is promoted, not copied.**
   `dibbla env pull` names the variables that look like secrets; for each, run
   `dibbla env promote NAME -d <alias> --title "…" --why "…"` and hand over the
@@ -42,7 +49,8 @@ in by another door. Every example below follows them.
   restarted.
 - **Never pass `--allow-secret-env`.** When the platform says an env var looks
   like a secret (`ENV_LOOKS_LIKE_SECRET`), it goes in as a secret the person
-  enters — `dibbla secrets request`. `ENV_SHADOWS_SECRET` means the name already
+  enters — `dibbla secrets set` in their terminal, or a `dibbla secrets request`
+  link they chose. `ENV_SHADOWS_SECRET` means the name already
   is one of the app's secrets: drop the env var — the app already gets the
   secret.
 - **`dibbla db connect` prints the person's own Dibbla API token** as the URL's

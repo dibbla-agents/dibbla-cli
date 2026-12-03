@@ -51,8 +51,11 @@ passes through this terminal, its history or an AI assistant's transcript. The
 command prints the link, the request id and when it expires; it never sees the
 value.
 
-This is how an AI assistant gets a secret set: it runs this command, hands you
-the link and waits. Only you can open it — the page answers to the person who
+The page says it is Dibbla Console, names the app and the secret, and says the
+value goes straight to Dibbla and never to the assistant. An AI assistant offers
+it as the second way, after you running 'dibbla secrets set' yourself, and runs
+it only when you choose the link; it hands you the link and waits. Only you can
+open it — the page answers to the person who
 made the request, in this organization, with a role that may write secrets.
 
 Scope as for 'secrets set': omit --deployment for an org-global secret, set it
