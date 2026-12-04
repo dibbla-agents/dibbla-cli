@@ -259,3 +259,34 @@ func TestTTYEnvWarningsAddLinesAndNothingElse(t *testing.T) {
 		t.Fatalf("the warnings changed more than their own lines:\n--- without\n%s\n--- with, env lines removed\n%s", without, stripped)
 	}
 }
+
+// DIB-2165: the server's sentence about a change in who may open the app is
+// one of its warnings; it is printed as an access notice, not a resources one,
+// and --json carries the structured change.
+func TestAccessChangeIsAnAccessNotice(t *testing.T) {
+	text := "App users: Everyone in the organization (live) → Invited people and teams only (dibbla.yaml)."
+	res := &DeployResult{
+		Status:        "success",
+		Deployment:    ResultDeployment{ID: "dep_1", Alias: "shop", URL: "https://shop.dibbla.com", Status: "running"},
+		Warnings:      []string{"memory_request is low", text},
+		AccessChanges: []AccessChange{{Field: "access", Live: "all_members", New: "invite_only", Source: "dibbla.yaml", Text: text}},
+	}
+	got := res.Notices()
+	if len(got) != 2 || got[0].Label != "resources" || got[1].Label != "access" || got[1].Text != text {
+		t.Errorf("notices = %+v", got)
+	}
+
+	var out bytes.Buffer
+	r := NewJSON(&out)
+	r.OnEvent(DeployEvent{Type: "result", Result: res})
+	r.OnDone()
+	var j struct {
+		AccessChanges []AccessChange `json:"access_changes"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &j); err != nil {
+		t.Fatal(err)
+	}
+	if len(j.AccessChanges) != 1 || j.AccessChanges[0].New != "invite_only" {
+		t.Errorf("access_changes = %+v (%s)", j.AccessChanges, out.String())
+	}
+}

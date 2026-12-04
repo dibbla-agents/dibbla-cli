@@ -32,6 +32,9 @@ type DeployResponse struct {
 	// EnvWarnings, likewise: secret-looking dibbla.yaml environment: entries
 	// a person's deploy went ahead with (DIB-1339).
 	EnvWarnings []string `json:"env_warnings,omitempty"`
+	// AccessChanges: what the deploy changed in who may open the app
+	// (DIB-2165); their sentences are in Warnings too.
+	AccessChanges []render.AccessChange `json:"access_changes,omitempty"`
 }
 
 // Deployment contains deployment details
@@ -720,11 +723,12 @@ func upload(opts Options, archive []byte, appName string, r render.Renderer, com
 					URL:    deployResp.Deployment.URL,
 					Status: deployResp.Deployment.Status,
 				},
-				MCPPublished: deployResp.MCPPublished,
-				MCPNotice:    deployResp.MCPNotice,
-				MCPWithdrawn: deployResp.MCPWithdrawn,
-				EnvWarnings:  deployResp.EnvWarnings,
-				Warnings:     deployResp.Warnings,
+				MCPPublished:  deployResp.MCPPublished,
+				MCPNotice:     deployResp.MCPNotice,
+				MCPWithdrawn:  deployResp.MCPWithdrawn,
+				EnvWarnings:   deployResp.EnvWarnings,
+				Warnings:      deployResp.Warnings,
+				AccessChanges: deployResp.AccessChanges,
 			}
 			complete(res)
 			r.OnEvent(render.DeployEvent{Type: "result", Result: res})
