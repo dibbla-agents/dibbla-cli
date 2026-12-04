@@ -295,3 +295,31 @@ func TestLoginWireBodyNestsTheMailTexts(t *testing.T) {
 		t.Errorf("got %v", got)
 	}
 }
+
+// DIB-2125: --login-language sv reaches the API as language and reads back
+// with its name.
+func TestRunProfileUpdate_SetsTheLanguage(t *testing.T) {
+	ls := &loginServer{login: map[string]string{}}
+	srv := httptest.NewServer(ls.handler(t))
+	defer srv.Close()
+	var stdout, stderr bytes.Buffer
+	change := profileChange{login: map[string]string{"language": "sv"}}
+	if code := runProfileUpdate(&stdout, &stderr, srv.URL, "tok", "myapp", change); code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr.String())
+	}
+	if len(ls.bodies) != 1 || !reflect.DeepEqual(ls.bodies[0], change.login) {
+		t.Errorf("sent %v", ls.bodies)
+	}
+	if !strings.Contains(stdout.String(), "Language:   sv (Swedish)") {
+		t.Errorf("stdout:\n%s", stdout.String())
+	}
+	found := false
+	for _, f := range loginFlags {
+		if f.flag == "login-language" && f.field == "language" {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("no --login-language flag")
+	}
+}
