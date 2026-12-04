@@ -18,6 +18,7 @@ var LoginFields = []string{
 	"title", "welcome_text",
 	"primary_color", "background_color", "text_color",
 	"button_style", "terms_url", "privacy_url",
+	"language",
 }
 
 // The app's own mail texts (DIB-2121/DIB-2122): a subject and a text for
@@ -60,6 +61,7 @@ type LoginAppearance struct {
 	ButtonStyle     string              `json:"button_style"`
 	TermsURL        string              `json:"terms_url"`
 	PrivacyURL      string              `json:"privacy_url"`
+	Language        string              `json:"language"`
 	ButtonTextColor string              `json:"button_text_color,omitempty"`
 	Email           map[string]MailText `json:"email,omitempty"`
 	Sources         map[string]string   `json:"sources,omitempty"`
@@ -95,6 +97,8 @@ func (l LoginAppearance) Get(field string) string {
 		return l.TermsURL
 	case "privacy_url":
 		return l.PrivacyURL
+	case "language":
+		return l.Language
 	}
 	return ""
 }
