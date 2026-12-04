@@ -60,6 +60,20 @@ type OperationResult struct {
 	// Services that left dibbla.yaml and were stopped (DIB-1617).
 	RemovedServices []string `json:"removed_services,omitempty"`
 	ServicesNotice  string   `json:"services_notice,omitempty"`
+	// Warnings, and the App users settings the deploy changed on a running
+	// app (DIB-2165), whose sentences are among the warnings.
+	Warnings      []string                `json:"warnings,omitempty"`
+	AccessChanges []OperationAccessChange `json:"access_changes,omitempty"`
+}
+
+// OperationAccessChange is render.AccessChange as an operation's result
+// carries it.
+type OperationAccessChange struct {
+	Field  string `json:"field"`
+	Live   string `json:"live"`
+	New    string `json:"new"`
+	Source string `json:"source"`
+	Text   string `json:"text"`
 }
 
 // OperationEvent is one lifecycle line of an operation.

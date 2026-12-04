@@ -250,6 +250,10 @@ func operationDeployResult(res *apps.OperationResult) *render.DeployResult {
 		MCPWithdrawn:    res.MCPWithdrawn,
 		RemovedServices: res.RemovedServices,
 		ServicesNotice:  res.ServicesNotice,
+		Warnings:        res.Warnings,
+	}
+	for _, c := range res.AccessChanges {
+		out.AccessChanges = append(out.AccessChanges, render.AccessChange(c))
 	}
 	if len(out.MCPPublished) > 0 && operationMCPAddress != nil {
 		out.MCPAddresses = map[string]string{}

@@ -39,10 +39,14 @@ type DeployEvent struct {
 // renderers actually use — extra fields the server may add are ignored on
 // decode (json.Unmarshal default).
 type DeployResult struct {
-	Warnings   []string         `json:"warnings,omitempty"`
-	Status     string           `json:"status"`
-	Deployment ResultDeployment `json:"deployment"`
-	VCSCommit  string           `json:"vcs_commit,omitempty"`
+	Warnings []string `json:"warnings,omitempty"`
+	// AccessChanges are the App users settings the deploy changed on a
+	// running app, dibbla.yaml's auth winning over the console (DIB-2165).
+	// Each one's Text is in Warnings too; Notices labels it "access".
+	AccessChanges []AccessChange   `json:"access_changes,omitempty"`
+	Status        string           `json:"status"`
+	Deployment    ResultDeployment `json:"deployment"`
+	VCSCommit     string           `json:"vcs_commit,omitempty"`
 	// SupportNotice is set when the manifest's support: block overrode a
 	// live console-set support setting (P-0024 Part J) — rendered so the
 	// console switch never appears to have silently stopped working.
@@ -193,6 +197,17 @@ type ParsedBuildError struct {
 	Message string `json:"message"`
 }
 
+// AccessChange is one App users setting a deploy changed (DIB-2165): field
+// access or email_domains, the live and new values, the source (dibbla.yaml
+// or deploy) and the server's sentence for it.
+type AccessChange struct {
+	Field  string `json:"field"`
+	Live   string `json:"live"`
+	New    string `json:"new"`
+	Source string `json:"source"`
+	Text   string `json:"text"`
+}
+
 // Renderer consumes a stream of DeployEvent values from the server and
 // terminates with OnDone, returning the process exit code the CLI should
 // use. Renderers are stateful — one instance per deploy invocation.
@@ -225,8 +240,16 @@ func (r *DeployResult) Notices() []struct{ Label, Text string } {
 		add("vcs", fmt.Sprintf("%d path(s) excluded from version control: %s",
 			len(r.VCSFiltered), strings.Join(r.VCSFiltered, ", ")))
 	}
+	access := map[string]bool{}
+	for _, c := range r.AccessChanges {
+		access[c.Text] = true
+	}
 	for _, w := range r.Warnings {
-		add("resources", w)
+		if access[w] {
+			add("access", w)
+		} else {
+			add("resources", w)
+		}
 	}
 	for _, w := range r.EnvWarnings {
 		add("env", w)

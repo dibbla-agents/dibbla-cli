@@ -68,6 +68,9 @@ func (j *JSONRenderer) OnDone() int {
 		if len(j.result.Warnings) > 0 {
 			out["warnings"] = j.result.Warnings
 		}
+		if len(j.result.AccessChanges) > 0 {
+			out["access_changes"] = j.result.AccessChanges
+		}
 		if len(j.result.EnvWarnings) > 0 {
 			out["env_warnings"] = j.result.EnvWarnings
 		}

@@ -21,6 +21,10 @@ import (
 // legacyHeadsUp is the trial_warning an older deploy-api may still send.
 const legacyHeadsUp = "Heads-up: deploys pause in 3 days (Oct 10)."
 
+// accessText is deploy-api's sentence when dibbla.yaml set a console change
+// of who may open the app back (DIB-2165).
+const accessText = "App users: Everyone in the organization (live) → Invited people and teams only (dibbla.yaml)."
+
 // pushNotices is a finished push deploy's result as deploy-api records it:
 // the deployment plus the notices HandleDeploy's response carried. It also
 // carries a legacy trial_warning, which the CLI ignores.
@@ -34,6 +38,8 @@ func pushNotices() map[string]any {
 		"checks_notice":   "Application Checks could not be promoted onto this revision",
 		"mcp_published":   []string{"shop-tools"},
 		"services_notice": "Stopped web: no longer in dibbla.yaml; removed from the cluster after 24h.",
+		"warnings":        []string{accessText},
+		"access_changes":  []map[string]any{{"field": "access", "live": "all_members", "new": "invite_only", "source": "dibbla.yaml", "text": accessText}},
 		"trial_warning":   map[string]any{"days_left": 3, "ends_at": "2026-10-10T00:00:00Z", "message": legacyHeadsUp},
 	}
 }
@@ -51,6 +57,8 @@ func directResult(t *testing.T) *render.DeployResult {
 		"checks_notice":   pushNotices()["checks_notice"],
 		"mcp_published":   pushNotices()["mcp_published"],
 		"services_notice": pushNotices()["services_notice"],
+		"warnings":        pushNotices()["warnings"],
+		"access_changes":  pushNotices()["access_changes"],
 	})
 	var res render.DeployResult
 	if err := json.Unmarshal(raw, &res); err != nil {
