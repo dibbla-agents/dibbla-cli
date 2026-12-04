@@ -71,11 +71,14 @@ leaves the others as they are; "" sets a field back to the default.
   --login-button-style      rounded, square or pill
   --login-terms-url         link to the app's terms, https://
   --login-privacy-url       link to the app's privacy policy, https://
+  --login-language          en or sv: the sign-in pages and the account mails in
+                            English (default) or Swedish; your own texts stay as written
   --login-reset             every field back to the default, mail texts included,
                             except those dibbla.yaml sets
   dibbla apps update myapp --login-primary-color "#1A73E8" --login-welcome "Sign in with your work account"
   dibbla apps update myapp --login-background-color "#FFFFFF" --login-text-color "#1F1F1F" --login-button-style pill
   dibbla apps update myapp --login-terms-url https://example.com/terms --login-privacy-url https://example.com/privacy
+  dibbla apps update myapp --login-language sv
   dibbla apps update myapp --login-reset
 Quote colours: most shells read # as a comment. A refused value names the
 field and why (not a colour, too little contrast, not https) and changes

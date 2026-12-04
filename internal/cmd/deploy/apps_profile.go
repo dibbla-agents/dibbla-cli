@@ -37,6 +37,7 @@ var loginFlags = []struct{ flag, field, help string }{
 	{"login-button-style", "button_style", "Sign-in page buttons: rounded, square or pill (\"\" = default)"},
 	{"login-terms-url", "terms_url", "Link to the app's terms on the sign-in page, https:// (\"\" = none)"},
 	{"login-privacy-url", "privacy_url", "Link to the app's privacy policy on the sign-in page, https:// (\"\" = none)"},
+	{"login-language", "language", "Language of the sign-in pages and the account mails: en or sv (\"\" = default: English)"},
 	// The app's own mail texts (DIB-2122).
 	{"login-email-verify-subject", "email.verify.subject", "Subject of the email verification mail, one line, up to 120 characters; may use {app_name} (\"\" = standard words)"},
 	{"login-email-verify-body", "email.verify.body", "Text of the email verification mail, plain text up to 2000 characters; must contain {link}; may use {app_name}, {expires_at} (\"\" = standard words)"},
@@ -190,12 +191,15 @@ func printLogin(stdout io.Writer, l apps.LoginAppearance) {
 	labels := map[string]string{
 		"title": "Title", "welcome_text": "Welcome", "primary_color": "Primary",
 		"background_color": "Background", "text_color": "Text", "button_style": "Buttons",
-		"terms_url": "Terms", "privacy_url": "Privacy",
+		"terms_url": "Terms", "privacy_url": "Privacy", "language": "Language",
 	}
 	for _, f := range apps.LoginFields {
 		v := l.Get(f)
 		if v == "" {
 			continue
+		}
+		if f == "language" {
+			v = languageName(v)
 		}
 		line := fmt.Sprintf("     %-11s %s", labels[f]+":", v)
 		if f == "primary_color" && l.ButtonTextColor != "" {
@@ -265,4 +269,16 @@ func printProfile(stdout io.Writer, apiURL, apiToken, alias string, dep *apps.De
 	if login != nil {
 		printLogin(stdout, *login)
 	}
+}
+
+// languageName is a Sign-in appearance language as apps get shows it
+// (DIB-2125): the code and its name.
+func languageName(code string) string {
+	switch code {
+	case "en":
+		return "en (English)"
+	case "sv":
+		return "sv (Swedish)"
+	}
+	return code
 }
