@@ -97,6 +97,49 @@ func TestRunPreview_HumanOutput_Valid(t *testing.T) {
 	}
 }
 
+// The change a deploy would make to who may open the running app is printed
+// on its own, once, and --json carries access_changes.
+func TestRunPreview_PrintsAccessChanges(t *testing.T) {
+	const sentence = "App users: Everyone in the organization (live) → Invited people and teams only (dibbla.yaml). dibbla.yaml sets this on every deploy; change auth in dibbla.yaml to keep the setting the app had."
+	resetFlags()
+	dir := t.TempDir()
+	writeFile(t, dir, "Dockerfile", "FROM scratch\n")
+	canned := deploypkg.PreviewResponse{
+		Valid: true, Alias: "shop", Env: "prod", PublicService: "web",
+		ActiveServices: []deploypkg.PreviewService{{Name: "web", IsBuilt: true, IsPublic: true, Replicas: 1}},
+		Warnings:       []string{"memory request is low", sentence},
+		AccessChanges: []deploypkg.PreviewAccessChange{{
+			Field: "access", Live: "all_members", New: "invite_only", Source: "dibbla.yaml", Text: sentence,
+		}},
+	}
+	withAPI(t, fakeServer(t, http.StatusOK, canned).URL)
+
+	var stdout, stderr bytes.Buffer
+	if code := runPreview(&stdout, &stderr, []string{dir}); code != 0 {
+		t.Fatalf("exit %d (stderr=%q)", code, stderr.String())
+	}
+	out := stdout.String()
+	if !strings.Contains(out, "access (a deploy would change who may open the app):\n    - "+sentence) {
+		t.Errorf("the change is not printed as access:\n%s", out)
+	}
+	if strings.Count(out, sentence) != 1 {
+		t.Errorf("the change is printed %d times:\n%s", strings.Count(out, sentence), out)
+	}
+	if !strings.Contains(out, "warnings:\n    - memory request is low") {
+		t.Errorf("the other warning is lost:\n%s", out)
+	}
+
+	resetFlags()
+	previewJSON = true
+	stdout.Reset()
+	if code := runPreview(&stdout, &stderr, []string{dir}); code != 0 {
+		t.Fatalf("--json exit %d", code)
+	}
+	if !strings.Contains(stdout.String(), `"access_changes":[{"field":"access","live":"all_members","new":"invite_only","source":"dibbla.yaml"`) {
+		t.Errorf("--json lacks access_changes: %s", stdout.String())
+	}
+}
+
 func TestRunPreview_JSONPassthrough(t *testing.T) {
 	resetFlags()
 	previewJSON = true

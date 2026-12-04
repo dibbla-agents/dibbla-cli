@@ -39,6 +39,9 @@ Use this when:
   - You want to see how env-aware fields resolve for a target env.
   - You want to confirm which services would be deployed under a profile.
   - You want a quota check before a long build kicks off.
+  - You want to know whether dibbla.yaml's auth would change who may open
+    the running app (App users) — a change made in the console is set back
+    at deploy, and preview says so before it happens.
   - You want to verify a manifest without a real deploy slot.
 
 For local-only schema checks (no network), use 'dibbla manifest validate'.
@@ -165,9 +168,27 @@ func runPreview(stdout, stderr io.Writer, args []string) int {
 			fmt.Fprintf(stdout, "    - %-20s reason: %s\n", sk.Name, sk.Reason)
 		}
 	}
-	if len(resp.Warnings) > 0 {
+	// What the deploy would change in who may open the running app, apart
+	// from the other warnings: dibbla.yaml wins at deploy, so a change made
+	// in the console would be set back. The server puts the same sentence
+	// among the warnings, so it is printed here once.
+	access := map[string]bool{}
+	if len(resp.AccessChanges) > 0 {
+		fmt.Fprintln(stdout, "  access (a deploy would change who may open the app):")
+		for _, c := range resp.AccessChanges {
+			access[c.Text] = true
+			fmt.Fprintf(stdout, "    - %s\n", c.Text)
+		}
+	}
+	var warnings []string
+	for _, w := range resp.Warnings {
+		if !access[w] {
+			warnings = append(warnings, w)
+		}
+	}
+	if len(warnings) > 0 {
 		fmt.Fprintln(stdout, "  warnings:")
-		for _, w := range resp.Warnings {
+		for _, w := range warnings {
 			fmt.Fprintf(stdout, "    - %s\n", w)
 		}
 	}

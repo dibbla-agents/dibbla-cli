@@ -65,6 +65,22 @@ type PreviewResponse struct {
 	Warnings        []string            `json:"warnings,omitempty"`
 	Errors          []PreviewError      `json:"errors,omitempty"`
 	Support         *PreviewSupport     `json:"support,omitempty"` // P-0024, server-resolved
+	// AccessChanges are the App users settings a deploy of this source
+	// would change on the running app: dibbla.yaml's auth wins over the
+	// console at deploy. Each one's Text is in Warnings too. Empty from a
+	// server that does not compare.
+	AccessChanges []PreviewAccessChange `json:"access_changes,omitempty"`
+}
+
+// PreviewAccessChange mirrors deploy-api AccessChange: field access or
+// email_domains, the live and new values, what says so (dibbla.yaml or
+// deploy) and the server's sentence for it.
+type PreviewAccessChange struct {
+	Field  string `json:"field"`
+	Live   string `json:"live"`
+	New    string `json:"new"`
+	Source string `json:"source"`
+	Text   string `json:"text"`
 }
 
 // PreviewOptions selects what to preview.
