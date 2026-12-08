@@ -237,7 +237,13 @@ dibbla deploy --cpu 500m --memory 512Mi --port 3000
 dibbla deploy --favicon https://example.com/favicon.ico
 dibbla deploy ./ --cpu 500m --memory 512Mi -e NODE_ENV=production
 
-# Deploy with login guard
+# Who can open the app (App type and App users)
+dibbla deploy --alias my-app --app-users anyone_who_signs_in            # External: anyone who signs in gets in, as a Customer user
+dibbla deploy --alias my-app --app-users invited_people_only            # External: only people invited by email
+dibbla deploy --alias my-app --app-users everyone_in_the_organization   # Internal: every member of the organization
+dibbla deploy --alias my-app --app-users teams_and_people               # Internal: the teams and people on its list
+
+# Older login guard flags (still work; not together with --app-users)
 dibbla deploy --alias my-app --require-login
 dibbla deploy --alias my-app --require-login --access-policy invite_only   # then invite people in the console: Access & users → Invite by email (app access only, no org membership)
 dibbla deploy --alias my-app --require-login --google-scopes https://www.googleapis.com/auth/drive.readonly
@@ -925,7 +931,13 @@ dibbla apps update myapp --replicas 2 --cpu 1 --memory 512Mi -e NODE_ENV=product
 dibbla apps update myapp --favicon https://example.com/favicon.ico
 dibbla apps update myapp --favicon ""   # Clear favicon
 
-# Login guard settings
+# Who can open the app (App type and App users)
+dibbla apps update myapp --app-users anyone                       # External, no sign-in
+dibbla apps update myapp --app-users anyone_who_signs_in          # External, let people sign up
+dibbla apps update myapp --app-type internal --app-users teams_and_people
+dibbla apps update myapp --app-type external                      # change only the type
+
+# Older login guard settings (still work; not together with --app-users)
 dibbla apps update myapp --require-login true
 dibbla apps update myapp --require-login false          # Disable login guard
 dibbla apps update myapp --access-policy invite_only

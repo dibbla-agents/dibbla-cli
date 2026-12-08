@@ -154,7 +154,7 @@ Size `cpu` and `memory` on what the service actually uses: `dibbla apps top <ali
 | `init` | list of init containers | no | no | empty | Run-once containers before main; see § 11 |
 | `healthcheck` | object | no | no | platform default | Liveness/readiness/startup probes; see § 12 |
 | `domain` | string | no | no | `<alias>.dibbla.com` | Custom hostname for the public service; see § 14 |
-| `auth` | object | no | yes (per-field) | fall back to deploy flags | Per-service auth policy (`require_login`, `access_policy`, `google_scopes`); see § 13 |
+| `auth` | object | no | yes (per-field) | fall back to deploy flags | Who can open the service: `app_type`, `app_users` (or the older `require_login`, `access_policy`), `google_scopes`; see § 13 |
 | `mcp` | string | no | no | — | Publishes the tool server this service runs as an MCP of its own; the value is the name the server registers under. See § 13.5 |
 
 Service names must match `^[a-z][a-z0-9-]{0,29}$`. Reserved names: `proxy`, `auth`, `system`, `dibbla`, `kube-*`. Service names appear in DNS, in env-var names (`DIBBLA_SVC_<NAME>_HOST` becomes upper-case-with-`_`), and in K8s object names — keep them short and DNS-safe.
@@ -739,22 +739,37 @@ URL shape:
 
 ### Per-service auth policy
 
-Today's deploy-level `--require-login` / `--access-policy` / `--google-scopes` flags apply to every public service in the deploy. With multi-public, that's almost never what you want — the canonical case is open-`web` + login-gated `pgadmin`. Use the per-service `auth:` block instead:
+Today's deploy-level `--app-users` / `--require-login` / `--access-policy` / `--google-scopes` flags apply to every public service in the deploy. With multi-public, that's almost never what you want — the canonical case is open-`web` + login-gated `pgadmin`. Use the per-service `auth:` block instead:
 
 ```yaml
 services:
   web:
-    public: true                       # open to anyone
+    public: true
+    auth:
+      app_users: anyone_who_signs_in   # External: anyone who signs in gets in, as a Customer user
   pgadmin:
     public: true
     auth:
-      require_login: true
-      access_policy: invite_only       # only invited users
+      app_users: teams_and_people      # Internal: only the teams and people on its list
       google_scopes: []                # optional, list-of-strings
 ```
 
+**App type and App users.** Every app is **Internal** (the organization's own tool: always sign-in, only members of the organization; Business plan) or **External** (a service for the organization's customers; every plan, Hobby included). `auth.app_users` says who can open the service and sets the type with it:
+
+| App type | `auth.app_users` | App users |
+|---|---|---|
+| External | `anyone` | Anyone — no sign-in |
+| External | `anyone_who_signs_in` | Anyone who signs in — whoever creates an account or signs in on the app's sign-in page gets in, as a Customer user |
+| External | `invited_people_only` | Invited people only — people invited one by one by email (no teams) |
+| Internal | `everyone_in_the_organization` | Everyone in the organization |
+| Internal | `teams_and_people` | Teams and people |
+
+`auth.app_type` (`internal` or `external`) may be given too; with `app_users` it must match. On an External app the organization's owners and admins always get in. Do not combine `app_users` with `require_login` / `access_policy` in one block — use one or the other (`MANIFEST_INVALID`, also from `dibbla manifest validate`). An organization that has turned off **Allow external apps** refuses External; Internal on Hobby is refused with the plan. The older keys below keep working.
+
 | Field | Type | Env-aware | Purpose |
 |---|---|---|---|
+| `auth.app_users` | string | yes | Who can open the service: one of the five values above |
+| `auth.app_type` | string | yes | `internal` or `external` |
 | `auth.require_login` | bool | yes | When true, the proxy gates the service behind Dibbla auth |
 | `auth.access_policy` | string | yes | One of `all_members`, `invite_only`, `email_domain` (case-sensitive); empty falls back to deploy-level |
 | `auth.google_scopes` | list-of-strings | no | Additional Google OAuth scopes the proxy ensures the user has consented to |
@@ -790,9 +805,9 @@ auth:
 
 In dev, env-aware resolution yields `require_login=false` AND `access_policy=invite_only`. The master-gate rule clears the policy → service is open. In prod, `require_login=true` AND `access_policy=invite_only` → service is gated by `invite_only`. One manifest, two behaviors.
 
-**Validation.** Unknown `access_policy` values are rejected at parse time (`MANIFEST_INVALID`). Use `dibbla manifest validate` to catch typos in CI.
+**Validation.** Unknown `access_policy`, `app_type` and `app_users` values, an `app_users` that belongs to the other type, and `app_users` next to `require_login`/`access_policy` are rejected at parse time (`MANIFEST_INVALID`). Use `dibbla manifest validate` to catch typos in CI.
 
-**Who may change it.** On an app that already exists, a deploy that would change who can open it (`require_login`, `access_policy`, scopes or email domains, by flag or in `dibbla.yaml`) needs an organization owner or admin, or the app's owner. Anyone else's deploy is refused with `FORBIDDEN` and the app is left as it was. A deploy that repeats the app's current settings goes through for anyone who may deploy, and so does setting them on a new app.
+**Who may change it.** On an app that already exists, a deploy that would change who can open it (`app_type`, `app_users`, `require_login`, `access_policy`, scopes or email domains, by flag or in `dibbla.yaml`) needs an organization owner or admin, or the app's owner. Anyone else's deploy is refused with `FORBIDDEN` and the app is left as it was. A deploy that repeats the app's current settings goes through for anyone who may deploy, and so does setting them on a new app.
 
 ---
 

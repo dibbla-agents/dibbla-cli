@@ -329,7 +329,7 @@ dibbla deploy --alias daily --no-public -m "feat: cron-only deploy"
 
 The whole graph is built and applied atomically (rollback-on-failure). For env-aware fields, profiles, init containers, healthchecks, custom domains, cron jobs, multiple public services, per-service auth, build-time secrets, per-app support tickets (`support:`), shell variable substitution, and the runtime contract for service discovery + NetworkPolicy, see [`.claude/skills/dibbla/manifest.md`](.claude/skills/dibbla/manifest.md).
 
-**Multiple public URLs.** Two services with `public: true` get one URL each — the lex-first one at `https://<alias>.dibbla.com` (bare alias for backcompat); subsequent ones at `https://<alias>-<service>.dibbla.com`. Per-service auth (`auth.require_login`, `auth.access_policy`) is env-aware so `pgadmin` can be open in dev and locked down in prod with one manifest.
+**Multiple public URLs.** Two services with `public: true` get one URL each — the lex-first one at `https://<alias>.dibbla.com` (bare alias for backcompat); subsequent ones at `https://<alias>-<service>.dibbla.com`. Per-service auth (`auth.app_users` / `auth.app_type`, or the older `auth.require_login`, `auth.access_policy`) is env-aware so `pgadmin` can be open in dev and locked down in prod with one manifest. `auth.app_users` takes the same values as `--app-users` below and is not combined with `require_login`/`access_policy` in one block.
 
 **Shell variable substitution.** Compose-style `${VAR}` and `${VAR:-default}` placeholders in `dibbla.yaml` are resolved from your shell env when `dibbla deploy` runs. `DIBBLA_*` is reserved for server-side discovery vars and passes through unchanged.
 
@@ -357,7 +357,7 @@ dibbla secrets list -d myapp                     # deployment-wide entries (serv
 ### Manage Applications
 
 ```bash
-dibbla apps list
+dibbla apps list                            # APP USERS column, e.g. "External · Anyone who signs in"; --json for the raw document
 dibbla apps update my-app -e NODE_ENV=production --replicas 2
 dibbla apps update my-app --cpu 500m --memory 512Mi --port 3000
 dibbla apps releases my-app                 # saved images you can roll back to
@@ -365,6 +365,38 @@ dibbla apps rollback my-app                 # previous release, rolling update, 
 dibbla apps rollback my-app --to dep_k3f9a  # a specific release
 dibbla apps delete my-app
 ```
+
+### Who can open an app: App type and App users
+
+Every app is **Internal** or **External**. Internal is the organization's own
+tool: it always asks for sign-in and only members of the organization get in
+(Business plan). External is a service for the organization's customers (every
+plan, Hobby included): the organization's owners and admins always get in, and
+other people who sign in are Customer users. App users is who can open the app
+within its type; `--app-users` on `dibbla apps update` and `dibbla deploy` sets
+it, and the type with it:
+
+| App type | `--app-users` | App users |
+|---|---|---|
+| External | `anyone` | Anyone (no sign-in) |
+| External | `anyone_who_signs_in` | Anyone who signs in: whoever creates an account or signs in on the app's sign-in page gets in, as a Customer user |
+| External | `invited_people_only` | Invited people only: people invited one by one by email (no teams) |
+| Internal | `everyone_in_the_organization` | Everyone in the organization |
+| Internal | `teams_and_people` | Teams and people |
+
+```bash
+dibbla apps update my-app --app-users anyone_who_signs_in       # let people sign up (replaces `dibbla apps sign-up my-app on`)
+dibbla apps update my-app --app-type internal --app-users teams_and_people
+dibbla deploy --alias my-app --app-users everyone_in_the_organization -m "deploy"
+dibbla apps get my-app                                          # App users: Internal · Everyone in the organization
+```
+
+`--app-type internal|external` alone changes only the type; with `--app-users`
+it must match. A wrong value is refused before anything is sent. The older
+`--require-login` / `--access-policy` keep working but cannot be combined with
+`--app-users`. In `dibbla.yaml` the same values go in a public service's
+`auth.app_users` (and `auth.app_type`). An organization that has turned off
+Allow external apps refuses External; Internal on Hobby is refused with the plan.
 
 ### Roll back without a build
 

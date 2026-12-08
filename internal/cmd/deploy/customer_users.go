@@ -31,7 +31,8 @@ their own, no seat, and they cannot open your other apps or the Dibbla console.
 
 Access is per app. Invite an email address to one or more apps; someone with
 an account gets access at once, anyone else on their first sign-in. With
-'dibbla apps sign-up <alias> on', people can also sign up to an app themselves.
+'dibbla apps update <alias> --app-users anyone_who_signs_in', people can also
+sign up to an app themselves.
 
 Customer users are part of Business and Enterprise. Owners and admins of the
 organization manage them.
@@ -101,10 +102,14 @@ Microsoft or a new email and password account) gets access to the app as a
 user without an invitation, and becomes one of your customer users — not a
 member, not a seat, and only this app.
 
+The newer way is App users: 'dibbla apps update <alias> --app-users
+anyone_who_signs_in' makes the app External with Anyone who signs in, on every
+plan, Hobby included; --app-users invited_people_only turns sign-up off again.
+This command stays for scripts that use it.
+
 Without on/off the current setting is shown. It works only for an app set to
-invited people and teams only. Turning it off keeps everyone who already
-signed up. Business and Enterprise; changed by the organization's owners and
-admins and the app's owner.
+invited people only. Turning it off keeps everyone who already signed up.
+Changed by the organization's owners and admins and the app's owner.
 
 Examples:
   dibbla apps sign-up shop
@@ -513,7 +518,8 @@ func runAppsSignUpCore(stdout, stderr io.Writer, apiURL, token, alias, change st
 		var se *apps.StatusError
 		if errors.As(err, &se) && se.Code == "ACCESS_POLICY_NOT_INVITE_ONLY" {
 			fmt.Fprintf(stderr, "%s %s\n", platform.Icon("❌", "[X]"), se.Message)
-			fmt.Fprintf(stderr, "  Set it with: dibbla apps update %s --access-policy invite_only --require-login true\n", alias)
+			fmt.Fprintf(stderr, "  Let anyone who signs in get in with: dibbla apps update %s --app-users anyone_who_signs_in\n", alias)
+			fmt.Fprintf(stderr, "  (or set the app to its list first: dibbla apps update %s --access-policy invite_only --require-login true)\n", alias)
 			return se.ExitCode()
 		}
 		return reportCustomerUsersError(stderr, "apps sign-up", err)

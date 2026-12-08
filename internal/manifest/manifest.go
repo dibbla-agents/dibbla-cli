@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/dibbla-agents/dibbla-cli/internal/appusers"
 	"gopkg.in/yaml.v3"
 )
 
@@ -100,6 +101,20 @@ type Service struct {
 	// own (DIB-1222). The server validates it; the CLI reads it so the
 	// deploy output can never stay silent about it (DIB-1225).
 	MCP string `yaml:"mcp,omitempty"`
+	// Auth is who can open a public service; only what the CLI checks
+	// locally is decoded (the server reads the rest).
+	Auth *Auth `yaml:"auth,omitempty"`
+}
+
+// Auth is a service's auth: block. Every field is env-aware: a plain value
+// or a map of env name (and default) to value.
+type Auth struct {
+	RequireLogin any `yaml:"require_login,omitempty"`
+	AccessPolicy any `yaml:"access_policy,omitempty"`
+	// AppType (internal | external) and AppUsers (DIB-2153). AppUsers sets
+	// the type too and is not combined with require_login/access_policy.
+	AppType  any `yaml:"app_type,omitempty"`
+	AppUsers any `yaml:"app_users,omitempty"`
 }
 
 // MCPServers returns the tool server names the manifest publishes as MCPs
@@ -309,7 +324,101 @@ func validateService(name string, s *Service) error {
 			return err
 		}
 	}
+	return validateAuth(name, s.Auth)
+}
+
+// validateAuth checks auth.app_type and auth.app_users (DIB-2153) the way
+// deploy-api does: known values, App users that belong to the App type in
+// every env, and no app_users next to require_login/access_policy.
+func validateAuth(svc string, a *Auth) error {
+	if a == nil || (a.AppType == nil && a.AppUsers == nil) {
+		return nil
+	}
+	path := "services." + svc + ".auth"
+	types, err := envStrings(a.AppType)
+	if err != nil {
+		return &Error{Code: ErrCodeManifestInvalid, Path: path + ".app_type", Detail: "app_type " + err.Error()}
+	}
+	users, err := envStrings(a.AppUsers)
+	if err != nil {
+		return &Error{Code: ErrCodeManifestInvalid, Path: path + ".app_users", Detail: "app_users " + err.Error()}
+	}
+	for _, t := range types {
+		if err := appusers.Validate(t, ""); err != nil {
+			return &Error{Code: ErrCodeManifestInvalid, Path: path + ".app_type",
+				Detail: err.Error() + " (use internal or external)"}
+		}
+	}
+	for _, u := range users {
+		if err := appusers.Validate("", u); err != nil {
+			return &Error{Code: ErrCodeManifestInvalid, Path: path + ".app_users", Detail: err.Error()}
+		}
+	}
+	envs := make([]string, 0)
+	for env := range union(types, users) {
+		envs = append(envs, env)
+	}
+	sort.Strings(envs)
+	for _, env := range envs {
+		t, u := pick(types, env), pick(users, env)
+		if err := appusers.Validate(t, u); err != nil {
+			where := ""
+			if env != "" && env != "default" {
+				where = " (env " + env + ")"
+			}
+			return &Error{Code: ErrCodeManifestInvalid, Path: path + ".app_users", Detail: err.Error() + where}
+		}
+	}
+	if a.AppUsers != nil && (a.RequireLogin != nil || a.AccessPolicy != nil) {
+		return &Error{Code: ErrCodeManifestInvalid, Path: path + ".app_users",
+			Detail: "app_users cannot be combined with require_login or access_policy: app_users already says who can open the service; use one or the other"}
+	}
 	return nil
+}
+
+// envStrings reads an env-aware string: a plain value is keyed "" (every
+// env), a map by its env names (and default).
+func envStrings(v any) (map[string]string, error) {
+	switch x := v.(type) {
+	case nil:
+		return nil, nil
+	case string:
+		return map[string]string{"": x}, nil
+	case map[string]any:
+		out := map[string]string{}
+		for k, val := range x {
+			sv, ok := val.(string)
+			if !ok {
+				return nil, fmt.Errorf("%s must be a string", k)
+			}
+			out[k] = sv
+		}
+		return out, nil
+	}
+	return nil, fmt.Errorf("must be a string or a map of env name to string")
+}
+
+func union(a, b map[string]string) map[string]bool {
+	out := map[string]bool{}
+	for k := range a {
+		out[k] = true
+	}
+	for k := range b {
+		out[k] = true
+	}
+	return out
+}
+
+// pick is the value an env resolves to: its own, else default, else the
+// plain value.
+func pick(m map[string]string, env string) string {
+	if v, ok := m[env]; ok {
+		return v
+	}
+	if v, ok := m["default"]; ok {
+		return v
+	}
+	return m[""]
 }
 
 func validateRoute(svc string, idx int, r Route) error {

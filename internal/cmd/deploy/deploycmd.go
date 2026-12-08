@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/dibbla-agents/dibbla-cli/internal/appusers"
 	"github.com/dibbla-agents/dibbla-cli/internal/cmd/mcp"
 	"github.com/dibbla-agents/dibbla-cli/internal/config"
 	deploypkg "github.com/dibbla-agents/dibbla-cli/internal/deploy"
@@ -36,6 +37,8 @@ var (
 	deployFavicon         string
 	deployRequireLogin    bool
 	deployAccessPolicy    string
+	deployAppType         string
+	deployAppUsers        string
 	deployGoogleScopes    []string
 	deployMicrosoftScopes []string
 	deployMessage         string
@@ -98,6 +101,8 @@ Examples:
   dibbla deploy --env-file ../secrets/.env.prod -e LOG_LEVEL=debug  # File as base, -e overrides one key
   dibbla deploy --env-file .env.prod --replace-env           # The file becomes the app's whole set of variables
   dibbla deploy --favicon https://example.com/favicon.ico
+  dibbla deploy --app-users anyone_who_signs_in            # External: anyone who signs in gets in
+  dibbla deploy --app-users teams_and_people               # Internal: chosen teams and people
   dibbla deploy --quiet      # Single-line success/failure (script-friendly)
   dibbla deploy --json       # Structured JSON output for jq / agents
 
@@ -108,6 +113,11 @@ Variables:
   dibbla.yaml is kept and named in the warnings. --replace-env makes this
   deploy's variables (-e, --env-file and dibbla.yaml environment:) the
   app's whole set and removes the rest. Secrets are never touched.
+
+` + appusers.HelpSection + `
+  Changing it on an app that exists needs an organization owner or admin,
+  or the app's owner. dibbla.yaml can set it per public service
+  (auth.app_type, auth.app_users).
 
 Resource flags:
   One service is selected automatically. Apps with multiple services require
@@ -148,8 +158,10 @@ func init() {
 	deployCmd.Flags().StringVar(&deployMemoryLimit, "memory-limit", "", "memory limit per service; missing counterpart inherits organization/platform defaults")
 	deployCmd.Flags().StringVar(&deployPort, "port", "", "Container port (e.g. 3000)")
 	deployCmd.Flags().StringVar(&deployFavicon, "favicon", "", "Favicon URL (e.g. https://example.com/favicon.ico)")
-	deployCmd.Flags().BoolVar(&deployRequireLogin, "require-login", false, "Require authentication to access the app (changing it on an existing app needs an org owner/admin or the app's owner)")
-	deployCmd.Flags().StringVar(&deployAccessPolicy, "access-policy", "", "Access policy: all_members or invite_only (changing it on an existing app needs an org owner/admin or the app's owner)")
+	deployCmd.Flags().StringVar(&deployAppType, "app-type", "", appusers.AppTypeFlagHelp)
+	deployCmd.Flags().StringVar(&deployAppUsers, "app-users", "", appusers.AppUsersFlagHelp)
+	deployCmd.Flags().BoolVar(&deployRequireLogin, "require-login", false, "Require authentication to access the app (older; --app-users is the newer way. Changing it on an existing app needs an org owner/admin or the app's owner)")
+	deployCmd.Flags().StringVar(&deployAccessPolicy, "access-policy", "", "Access policy: all_members or invite_only (older; --app-users is the newer way. Changing it on an existing app needs an org owner/admin or the app's owner)")
 	deployCmd.Flags().StringArrayVar(&deployGoogleScopes, "google-scopes", nil, "Google OAuth scope URL (repeatable)")
 	deployCmd.Flags().StringArrayVar(&deployMicrosoftScopes, "microsoft-scopes", nil, "Microsoft Graph scope, e.g. Files.ReadWrite (repeatable)")
 	deployCmd.Flags().StringVarP(&deployMessage, "message", "m", "", "Deploy message, used as the VCS commit subject (e.g. \"fix: handle null user\")")
@@ -220,6 +232,18 @@ func runDeploy(cmd *cobra.Command, args []string) {
 		}, progress, os.Stderr, followDeployOperation(cfg.APIURL, cfg.APIToken)))
 	}
 
+	var legacyAccess []string
+	for _, f := range []string{"require-login", "access-policy"} {
+		if cmd.Flags().Changed(f) {
+			legacyAccess = append(legacyAccess, "--"+f)
+		}
+	}
+	appType, appUsers, err := appusers.CheckFlags(deployAppType, deployAppUsers, legacyAccess)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "✗ %v\n", err)
+		os.Exit(5)
+	}
+
 	r := selectRenderer()
 
 	opts := deploypkg.Options{
@@ -244,6 +268,8 @@ func runDeploy(cmd *cobra.Command, args []string) {
 		FaviconURL:      deployFavicon,
 		RequireLogin:    deployRequireLogin,
 		AccessPolicy:    deployAccessPolicy,
+		AppType:         appType,
+		AppUsers:        appUsers,
 		GoogleScopes:    deployGoogleScopes,
 		MicrosoftScopes: deployMicrosoftScopes,
 		Message:         deployMessage,

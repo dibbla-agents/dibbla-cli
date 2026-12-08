@@ -41,6 +41,12 @@ type Deployment struct {
 	AppAccessPolicy string           `json:"app_access_policy,omitempty"`
 	GoogleScopes    []string         `json:"google_scopes,omitempty"`
 	MicrosoftScopes []string         `json:"microsoft_scopes,omitempty"`
+	// AppType is internal or external; AppUsers who can open the app
+	// within it (DIB-2153). AppUsers is absent when the app's settings are
+	// an older combination that is none of the five choices (an email
+	// domain, say): RequireLogin and AppAccessPolicy then say what it is.
+	AppType  string `json:"app_type,omitempty"`
+	AppUsers string `json:"app_users,omitempty"`
 
 	// The fields below are present on GET /deployments/{alias} responses and
 	// rendered by `apps get`. They stay optional so the update response (which
@@ -271,17 +277,28 @@ type UpdateDeploymentRequest struct {
 	AppAccessPolicy  *string  `json:"app_access_policy,omitempty"`
 	GoogleScopes     []string `json:"google_scopes,omitempty"`
 	MicrosoftScopes  []string `json:"microsoft_scopes,omitempty"`
+	// AppType (internal | external) and AppUsers (DIB-2153); AppUsers sets
+	// the type too and is never sent with RequireLogin or AppAccessPolicy.
+	AppType  string `json:"app_type,omitempty"`
+	AppUsers string `json:"app_users,omitempty"`
 	// AllowSecretShapedEnv: see deploy.Options.AllowSecretEnv (DIB-1339).
 	AllowSecretShapedEnv bool `json:"allow_secret_shaped_env,omitempty"`
 }
 
 // ListApps makes an API call to list all deployed applications.
 func ListApps(apiURL, apiToken string) (*DeploymentsListResponse, error) {
+	list, _, err := ListAppsRaw(apiURL, apiToken)
+	return list, err
+}
+
+// ListAppsRaw is ListApps that also returns the response body as the server
+// sent it, for `apps list --json`.
+func ListAppsRaw(apiURL, apiToken string) (*DeploymentsListResponse, []byte, error) {
 	client := &http.Client{Timeout: 10 * time.Second}
 	apiURL = strings.TrimSuffix(apiURL, "/")
 	req, err := http.NewRequest("GET", fmt.Sprintf("%s/api/deploy/deployments", apiURL), nil)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
+		return nil, nil, fmt.Errorf("failed to create request: %w", err)
 	}
 
 	req.Header.Add("Authorization", fmt.Sprintf("Bearer %s", apiToken))
@@ -289,13 +306,13 @@ func ListApps(apiURL, apiToken string) (*DeploymentsListResponse, error) {
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("failed to make API request: %w", err)
+		return nil, nil, fmt.Errorf("failed to make API request: %w", err)
 	}
 	defer resp.Body.Close()
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read response body: %w", err)
+		return nil, nil, fmt.Errorf("failed to read response body: %w", err)
 	}
 
 	if resp.StatusCode != http.StatusOK {
@@ -304,19 +321,19 @@ func ListApps(apiURL, apiToken string) (*DeploymentsListResponse, error) {
 			if errResp.Error.Code == rolerefusal.Code {
 				// The message is the whole answer; the envelope after
 				// it would only repeat it as JSON.
-				return nil, rolerefusal.Error(errResp.Error.Message)
+				return nil, nil, rolerefusal.Error(errResp.Error.Message)
 			}
-			return nil, fmt.Errorf("API error (%s): %s - %s", errResp.Error.Code, errResp.Error.Message, string(body))
+			return nil, nil, fmt.Errorf("API error (%s): %s - %s", errResp.Error.Code, errResp.Error.Message, string(body))
 		}
-		return nil, fmt.Errorf("API request failed with status %d: %s", resp.StatusCode, string(body))
+		return nil, nil, fmt.Errorf("API request failed with status %d: %s", resp.StatusCode, string(body))
 	}
 
 	var deployments DeploymentsListResponse
 	if err := json.Unmarshal(body, &deployments); err != nil {
-		return nil, fmt.Errorf("failed to parse API response: %w", err)
+		return nil, nil, fmt.Errorf("failed to parse API response: %w", err)
 	}
 
-	return &deployments, nil
+	return &deployments, body, nil
 }
 
 // DeleteApp makes an API call to delete a specific application by alias.
