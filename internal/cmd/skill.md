@@ -183,8 +183,8 @@ The `apps` command manages deployed applications.
 
 Lists all deployed applications.
 
--   **Usage:** `dibbla apps list`
--   **Output:** A table with application alias, URL, status, and last deployment date.
+-   **Usage:** `dibbla apps list [--json]`
+-   **Output:** A table with application alias, name, URL, status, last deployment date and App users — the App type and who can open the app, e.g. `External · Anyone who signs in`. `--json` prints the server's document, with `app_type` and `app_users`.
 -   **Example:** `dibbla apps list`
 
 #### `apps update`
@@ -203,10 +203,12 @@ Updates an existing deployment (env vars, replicas, cpu, memory, port).
     -   `--memory`: Memory request/limit (e.g. 256Mi, 512Mi).
     -   `--port`: Container port (1-65535).
     -   `--favicon`: Favicon URL (use `""` to clear).
+    -   `--app-users <choice>`: Who can open the app (App users); sets the App type too. External (a service for the organization's customers, every plan): `anyone` (Anyone, no sign-in), `anyone_who_signs_in` (Anyone who signs in, who become Customer users), `invited_people_only` (Invited people only, invited one by one by email). Internal (the organization's own tool, always sign-in, members only, Business plan): `everyone_in_the_organization` (Everyone in the organization), `teams_and_people` (Teams and people). The newer way to say what `--require-login`/`--access-policy` say; not combined with them.
+    -   `--app-type internal|external`: The App type; with `--app-users` it must match.
     -   `--unset NAME`: Remove a variable by name (repeatable).
     -   `--replace-env`: Make `-e`/`--env-file` the app's whole set of variables; every other variable is removed. Secrets are not touched.
 -   Variables are changed by name: `-e` sets the ones it names and every other variable and secret stays.
--   At least one of `--env`, `--unset`, `--replace-env`, `--replicas`, `--cpu`, `--memory`, `--port`, or `--favicon` is required.
+-   At least one of `--env`, `--unset`, `--replace-env`, `--replicas`, `--cpu`, `--memory`, `--port`, `--favicon`, `--app-type` or `--app-users` is required.
 -   **Example:** `dibbla apps update myapp -e NODE_ENV=production` — **Replicas:** `dibbla apps update myapp --replicas 3` — **Resources:** `dibbla apps update myapp --cpu 500m --memory 512Mi --port 3000`
 
 #### `apps delete`
@@ -597,14 +599,14 @@ Fetches the hostname's live status from the edge and explains it.
 
 ### `customer-users`
 
-Your organization's customer users: people you let into your apps without making them members (no seat, no organization of their own, only the apps you give them). Business and Enterprise; owners and admins manage them. On Hobby the commands say so and point at `dibbla upgrade`.
+Your organization's customer users: people you let into your apps without making them members (no seat, no organization of their own, only the apps you give them). Every plan, Hobby included; owners and admins manage them.
 
 -   **`list [--app <alias>] [--json]`** — each customer user with their apps, how they came (invited, signed up, or already had access: on an app's list before customer users existed) and last sign-in, then invitations not yet used.
 -   **`invite <email> --app <alias> [--app …] [--role user|admin] [--json]`** — access at once for an existing account, otherwise on first sign-in.
 -   **`grant <email> --app <alias> [--role user|admin]`** — one more app. **`revoke <email> --app <alias>`** — one app less (or withdraw that invitation).
 -   **`remove <email> [--yes]`** — every app and invitation in the organization goes; the account is kept.
--   **`dibbla apps sign-up <alias> [on|off]`** — Let people sign up: anyone who signs in on the app's sign-in page gets the app and becomes a customer user. Needs the app set to invited people and teams only.
--   **Exit codes:** 3 plan or role, 4 not found, 5 invalid request, 6 conflict.
+-   **`dibbla apps sign-up <alias> [on|off]`** — Let people sign up: anyone who signs in on the app's sign-in page gets the app and becomes a customer user. The newer way is `dibbla apps update <alias> --app-users anyone_who_signs_in` (External with Anyone who signs in, every plan, Hobby included); `sign-up` still works on an app set to its list of invited people.
+-   **Exit codes:** 3 role, 4 not found, 5 invalid request, 6 conflict.
 
 ### `notifications`
 
@@ -673,7 +675,7 @@ dibbla manifest validate
 dibbla preview --target-env prod
 ```
 
-**Multiple public URLs.** Two services with `public: true` get one URL each: the lex-first ("primary") at `https://<alias>.dibbla.com`; subsequent ones at `https://<alias>-<service>.dibbla.com`. Per-service auth (`auth.require_login`, `auth.access_policy`, `auth.google_scopes`) is env-aware so the canonical pattern works:
+**Multiple public URLs.** Two services with `public: true` get one URL each: the lex-first ("primary") at `https://<alias>.dibbla.com`; subsequent ones at `https://<alias>-<service>.dibbla.com`. Per-service auth (`auth.app_users` and `auth.app_type`, or the older `auth.require_login` and `auth.access_policy`, plus `auth.google_scopes`) is env-aware so the canonical pattern works. `auth.app_users` is one of `anyone`, `anyone_who_signs_in`, `invited_people_only` (External) or `everyone_in_the_organization`, `teams_and_people` (Internal); don't combine it with `require_login`/`access_policy` in one block:
 
 ```yaml
 services:
@@ -691,7 +693,7 @@ services:
       access_policy: { prod: invite_only }
 ```
 
-**Who may change it.** On an app that already exists, a deploy that would change who can open it (`require_login`, `access_policy`, scopes or email domains, by flag or in `dibbla.yaml`) needs an organization owner or admin, or the app's owner. Anyone else's deploy is refused with `FORBIDDEN` and the app is left as it was. A deploy that repeats the app's current settings goes through for anyone who may deploy, and so does setting them on a new app.
+**Who may change it.** On an app that already exists, a deploy that would change who can open it (`app_type`, `app_users`, `require_login`, `access_policy`, scopes or email domains, by flag or in `dibbla.yaml`) needs an organization owner or admin, or the app's owner. Anyone else's deploy is refused with `FORBIDDEN` and the app is left as it was. A deploy that repeats the app's current settings goes through for anyone who may deploy, and so does setting them on a new app.
 
 **Shell variable substitution.** `${VAR}` and `${VAR:-default}` in `dibbla.yaml` are resolved from your shell env at `dibbla deploy` time (compose-style). `DIBBLA_*` is reserved for the server's discovery contract — those pass through to the server unchanged regardless of your shell.
 

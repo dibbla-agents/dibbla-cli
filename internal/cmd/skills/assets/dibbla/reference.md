@@ -528,14 +528,16 @@ The same applies to Python (`pip install -r requirements.txt` rather than shippi
 | | `--memory` — Memory request (e.g. `512Mi`) |
 | | `--port` — Container port (e.g. `3000`) |
 | | `--favicon` — Favicon URL (e.g. `https://example.com/favicon.ico`) |
-| | `--require-login` — Require authentication to access the app |
-| | `--access-policy` — Access policy: `all_members` or `invite_only` |
+| | `--app-users <choice>` — who can open the app (App users); sets the App type too. External: `anyone` (Anyone — no sign-in), `anyone_who_signs_in` (Anyone who signs in — whoever creates an account or signs in on the app's sign-in page gets in, as a Customer user; every plan, Hobby included), `invited_people_only` (Invited people only — people invited one by one by email, no teams). Internal: `everyone_in_the_organization` (Everyone in the organization), `teams_and_people` (Teams and people). A wrong value or a value for the other type is refused before anything is sent (exit 5). Cannot be combined with `--require-login` / `--access-policy`. External while the organization has turned off Allow external apps is refused (conflict); Internal on Hobby is refused with the plan (Business) |
+| | `--app-type internal\|external` — App type. Internal: the organization's own tool — always sign-in, members only (Business). External: a service for the organization's customers; owners and admins always get in, others who sign in are Customer users. With `--app-users` it must match; alone it changes only the type |
+| | `--require-login` — Require authentication to access the app (older; `--app-users` is the newer way) |
+| | `--access-policy` — Access policy: `all_members` or `invite_only` (older; `--app-users` is the newer way) |
 | | `--google-scopes` — Google OAuth scope URL (repeatable) |
 | | `--target-env <name>` — Manifest env block to resolve (defaults to `prod` server-side). Only meaningful when a `dibbla.yaml` is at the deploy root. |
 | | `--profile <name>` — Activate a manifest profile (repeatable). Skipped services appear in the deploy event stream. |
 | | `--no-public` — Allow a deploy with no `public: true` service (worker- or cron-only deploy). |
 | **Note** | `--force` and `--update` are mutually exclusive |
-| **Linked folder (git mode)** | In a folder linked to its app (`dibbla clone` / `dibbla link`; the deploy root is the repo root and a remote points at Dibbla) `deploy` never sends a tarball — it is sugar for commit + push so the history stays one: everything tracked and untracked (`.gitignore` honoured) is committed with `-m` as the subject, `HEAD` is pushed to `main`, and the deploy the push started is followed to the end (same output and exit code as `dibbla deploy status --follow`). `-m` is required whenever there is something to commit. **`--update`** is the default and needs no flag: a push is always a rolling update. **`--force`** means *redeploy even though nothing changed*: with local `HEAD` = Dibbla's `main` the CLI otherwise says `Nothing new to deploy` (exit 0); `--force -m "redeploy: …"` records an empty commit and pushes it, so the redeploy is visible in the history. Dibbla's `main` ahead of the folder (an MCP patch, another machine) → `fetch first: … run git pull --rebase origin main` (exit 1, nothing deployed, the local change is already committed). `--alias` must name the linked app; `--env`, `--env-file`, `--cpu`, `--memory`, `--port`, `--favicon`, `--require-login`, `--access-policy`, `--google-scopes`, `--microsoft-scopes`, `--target-env`, `--profile`, `--no-public` are refused (the push deploys with the app's stored configuration — `dibbla apps update` or `dibbla.yaml`). A folder without git, a repo with only a GitHub remote, or a subdirectory of a linked repo takes the tarball path exactly as before. |
+| **Linked folder (git mode)** | In a folder linked to its app (`dibbla clone` / `dibbla link`; the deploy root is the repo root and a remote points at Dibbla) `deploy` never sends a tarball — it is sugar for commit + push so the history stays one: everything tracked and untracked (`.gitignore` honoured) is committed with `-m` as the subject, `HEAD` is pushed to `main`, and the deploy the push started is followed to the end (same output and exit code as `dibbla deploy status --follow`). `-m` is required whenever there is something to commit. **`--update`** is the default and needs no flag: a push is always a rolling update. **`--force`** means *redeploy even though nothing changed*: with local `HEAD` = Dibbla's `main` the CLI otherwise says `Nothing new to deploy` (exit 0); `--force -m "redeploy: …"` records an empty commit and pushes it, so the redeploy is visible in the history. Dibbla's `main` ahead of the folder (an MCP patch, another machine) → `fetch first: … run git pull --rebase origin main` (exit 1, nothing deployed, the local change is already committed). `--alias` must name the linked app; `--env`, `--env-file`, `--cpu`, `--memory`, `--port`, `--favicon`, `--app-type`, `--app-users`, `--require-login`, `--access-policy`, `--google-scopes`, `--microsoft-scopes`, `--target-env`, `--profile`, `--no-public` are refused (the push deploys with the app's stored configuration — `dibbla apps update` or `dibbla.yaml`). A folder without git, a repo with only a GitHub remote, or a subdirectory of a linked repo takes the tarball path exactly as before. |
 
 ### Multi-service path vs single-Dockerfile path
 
@@ -693,8 +695,8 @@ dibbla preview --json | jq '.active_services'
 
 | Item | Details |
 |------|---------|
-| **Usage** | `dibbla apps list` |
-| **Output** | Table: ALIAS, URL, STATUS, LAST DEPLOYED |
+| **Usage** | `dibbla apps list [--json]` |
+| **Output** | Table: ALIAS, NAME, URL, STATUS, LAST DEPLOYED, APP USERS. APP USERS is the App type and who can open the app, e.g. `External · Anyone who signs in`, `Internal · Teams and people`; an app whose settings are none of the five App users choices (an approved email domain, say) shows its type and its sign-in setting instead (`Internal · sign-in required (email_domain)`). `--json` prints the server's document verbatim, with `app_type` and `app_users` (absent for such an app) on each app |
 
 ### apps update
 
@@ -710,13 +712,15 @@ dibbla preview --json | jq '.active_services'
 | | `--memory` — Memory request/limit (e.g. `256Mi`, `512Mi`) |
 | | `--port` — Container port (1–65535) |
 | | `--favicon` — Favicon URL (use `""` to clear) |
-| | `--require-login` — Require login: `true` or `false` |
-| | `--access-policy` — Access policy: `all_members`, `invite_only`, or `""` to clear |
+| | `--app-users <choice>` — who can open the app (App users); sets the App type too. External: `anyone` (Anyone — no sign-in), `anyone_who_signs_in` (Anyone who signs in — whoever creates an account or signs in on the app's sign-in page gets in, as a Customer user; every plan, Hobby included), `invited_people_only` (Invited people only — people invited one by one by email, no teams). Internal: `everyone_in_the_organization` (Everyone in the organization), `teams_and_people` (Teams and people). A wrong value or a value for the other type is refused before anything is sent (exit 5). Cannot be combined with `--require-login` / `--access-policy`. External while the organization has turned off Allow external apps is refused (conflict); Internal on Hobby is refused with the plan (Business) |
+| | `--app-type internal\|external` — App type. Internal: the organization's own tool — always sign-in, members only (Business). External: a service for the organization's customers; owners and admins always get in, others who sign in are Customer users. With `--app-users` it must match; alone it changes only the type |
+| | `--require-login` — Require login: `true` or `false` (older; `--app-users` is the newer way) |
+| | `--access-policy` — Access policy: `all_members`, `invite_only`, or `""` to clear (older; `--app-users` is the newer way) |
 | | `--google-scopes` — Google OAuth scope URL (repeatable, use `""` to clear) |
 | | `--name "<app name>"` / `--name ""` — app name (removes it with `""`); `--icon <file>` / `--remove-icon` — app icon |
 | | Sign-in appearance — how a login-protected app's sign-in page looks; each flag changes one field, `""` sets it back to the default: `--login-title` (≤ 80 chars), `--login-welcome` (≤ 200 chars), `--login-primary-color`, `--login-background-color`, `--login-text-color` (`"#RRGGBB"`, quoted), `--login-button-style` (`rounded`, `square`, `pill`), `--login-terms-url`, `--login-privacy-url` (`https://`), `--login-language` (`en` or `sv`: the sign-in pages and the account mails in English, the default, or Swedish; the app's own title, welcome text and mail texts stay as written). `--login-reset` sets every field back to the default except those `dibbla.yaml` sets. Text must reach 4.5:1 contrast against the background, so change `--login-background-color` and `--login-text-color` together; the main button's text turns black or white by itself. A refused value names the flag and why and changes nothing (exit 5); a field `dibbla.yaml` (`login:`) sets can only be changed there (exit 6). `dibbla apps get` shows it under `Sign-in:` |
 | | The app's own mail texts — the account mails the app's sign-in sends: `verify` (confirm the address after signing up), `existing` (someone signed up with an address that already has an account), `reset` (forgot password). `--login-email-<mail>-subject` (one line, ≤ 120 chars, `{app_name}` only) and `--login-email-<mail>-body` (plain text, ≤ 2000 chars, never HTML; **must contain `{link}`** — on a line of its own it becomes the mail's button; may use `{app_name}`, plus `{expires_at}` for verify/reset or `{sign_in_methods}` for existing). Pass line breaks with `$'…\n\n{link}'`. `""` puts a part back to the mail's standard words; `--login-reset` resets the mail texts too. Every wrong text is named at once with its flag and reason (exit 5); a text `dibbla.yaml` sets under `login.email` names the path to change there (exit 6). Example: `dibbla apps update shop --login-email-verify-subject "Welcome to {app_name}" --login-email-verify-body $'Confirm your address to get started.\n\n{link}'` |
-| **Rule** | At least one of: `--name`, `--icon`, `--remove-icon`, a `--login-*` flag, `--login-reset`, `--env`, `--env-file`, `--replicas`, `--cpu`, `--memory`, `--port`, `--favicon`, `--require-login`, `--access-policy`, `--google-scopes` required |
+| **Rule** | At least one of: `--name`, `--icon`, `--remove-icon`, a `--login-*` flag, `--login-reset`, `--env`, `--env-file`, `--replicas`, `--cpu`, `--memory`, `--port`, `--favicon`, `--app-type`, `--app-users`, `--require-login`, `--access-policy`, `--google-scopes` required |
 
 ### apps delete
 
@@ -827,7 +831,7 @@ Show one deployment's record — the app's card, as the console and the connecto
 | **Usage** | `dibbla apps get <alias>` / `dibbla apps card <alias>` |
 | **Arguments** | `alias` (required) — regex `^[a-z][a-z0-9-]{2,62}[a-z0-9]$`, validated locally (zero requests on failure, exit 5) |
 | **Flags** | `--json` — print the raw API document verbatim. `--review` — print the REVIEW.md the running app was deployed with, and nothing else (exit 1 when there is none) |
-| **Output** | Default: URL, status, deployed/updated times, the commit the app runs (`Commit:`), replicas, size, health, login policy, then a **Security** section: `Review:` the guardrails status (OK / warnings / blockers found / none) with **the version it was written for** and when, plus a warning when the running version is newer than the review; `Scan:` the build-time scan's findings (leaked secrets, then critical/high/medium/low) with when the finding set last changed; `Agent:` whether AI Maintenance is on and whether anything has changed since it last looked, its last run, and proposals waiting for a decision. For multi-service apps a per-service breakdown with ready/replica counts and a `stateful` marker. When the app's `main` is ahead of the running commit (a `git push` whose deploy failed or is still building), a `Main: <sha> — NOT running` block follows with the failure (`BUILD_FAILED — …`) and the `dibbla deploy status <id>` to read; the fix is a new commit, never a rewind |
+| **Output** | Default: URL, status, deployed/updated times, the commit the app runs (`Commit:`), replicas, size, health, `App users: External · Anyone who signs in` (an app whose settings are none of the five choices shows `App type:` and the older `Login:` line instead; `--json` carries `app_type` and `app_users`), then a **Security** section: `Review:` the guardrails status (OK / warnings / blockers found / none) with **the version it was written for** and when, plus a warning when the running version is newer than the review; `Scan:` the build-time scan's findings (leaked secrets, then critical/high/medium/low) with when the finding set last changed; `Agent:` whether AI Maintenance is on and whether anything has changed since it last looked, its last run, and proposals waiting for a decision. For multi-service apps a per-service breakdown with ready/replica counts and a `stateful` marker. When the app's `main` is ahead of the running commit (a `git push` whose deploy failed or is still building), a `Main: <sha> — NOT running` block follows with the failure (`BUILD_FAILED — …`) and the `dibbla deploy status <id>` to read; the fix is a new commit, never a rewind |
 | **Errors** | `404` exit 4 with a hint to `apps list`; `401/403` exit 3 |
 | **Notes** | The Security section is absent on a server that predates it (it is not "no review"). "Nothing has changed since the agent last looked" means neither the running version nor the scan's finding set is newer than the last maintenance run. Findings **per severity and per package** are in `--json` under `security.scan` only as a tally; read the complete list with `dibbla apps findings <alias> --all --json` |
 
@@ -1071,8 +1075,7 @@ Your organization's **customer users** are its own customers: people you let
 into your apps without making them members of the organization. They sign in
 on the app's sign-in page and go straight into the app — no Dibbla organization
 of their own, no seat, and only the apps you give them. Access is per app.
-Business and Enterprise; owners and admins manage them. On Hobby every command
-says that customer users are part of Business and points at `dibbla upgrade`.
+Every plan, Hobby included; owners and admins manage them.
 
 | Command | Details |
 |------|---------|
@@ -1081,15 +1084,16 @@ says that customer users are part of Business and points at `dibbla upgrade`.
 | `dibbla customer-users grant <email> --app <alias> [--role user\|admin]` | Give a customer user one more app. For someone not signed in yet it adds an invitation to that app. |
 | `dibbla customer-users revoke <email> --app <alias>` | Take one app away (or withdraw the pending invitation to it); they keep their other apps. Exit 4 when they do not have it. |
 | `dibbla customer-users remove <email> [--yes \| -y]` | Remove them from your customer users: access to every app and every invitation in the organization goes; their Dibbla account is kept. Without a terminal and without `--yes`: exit 5, zero requests. |
-| **Exit codes** | 3 plan (`PLAN_FEATURE_UNAVAILABLE`) or role, 4 not found, 5 invalid request, 6 conflict |
+| **Exit codes** | 3 role, 4 not found, 5 invalid request, 6 conflict |
 
 ### apps sign-up
 
 | Item | Details |
 |------|---------|
 | **Usage** | `dibbla apps sign-up <alias> [on\|off] [--json]` |
+| **Newer way** | `dibbla apps update <alias> --app-users anyone_who_signs_in` — External with Anyone who signs in, every plan, Hobby included; `--app-users invited_people_only` turns sign-up off and keeps everyone who signed up. `apps sign-up` keeps working for scripts that use it |
 | **Behaviour** | **Let people sign up**: with `on`, anyone who signs in on the app's sign-in page (Google, Microsoft or a new email and password account) gets access to that app as a user and becomes one of your customer users — not a member, not a seat, only this app. `off` stops new sign-ups; everyone who already signed up keeps access. Without `on`/`off` the current setting is shown. |
-| **Requires** | The app set to invited people and teams only — otherwise `ACCESS_POLICY_NOT_INVITE_ONLY` (exit 6): `dibbla apps update <alias> --access-policy invite_only --require-login true` first. Business or Enterprise (`PLAN_FEATURE_UNAVAILABLE`, exit 3, on Hobby). Changed by the organization's owners and admins and the app's owner. |
+| **Requires** | The app set to its list of invited people — otherwise `ACCESS_POLICY_NOT_INVITE_ONLY` (exit 6), and the command names `dibbla apps update <alias> --app-users anyone_who_signs_in`, which does it in one step. Changed by the organization's owners and admins and the app's owner. |
 
 ---
 

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/dibbla-agents/dibbla-cli/internal/apps"
+	"github.com/dibbla-agents/dibbla-cli/internal/appusers"
 	"github.com/dibbla-agents/dibbla-cli/internal/config"
 	"github.com/dibbla-agents/dibbla-cli/internal/platform"
 	"github.com/dibbla-agents/dibbla-cli/internal/vcs"
@@ -19,7 +20,8 @@ var appsGetCmd = &cobra.Command{
 	Aliases: []string{"card"},
 	Short:   "Show one deployed application (its card)",
 	Long: `Show the deployment record for one app: its app name and app icon, URL, status, the git commit it
-runs, replicas, size, health check, login policy, the security section —
+runs, replicas, size, health check, App type and App users (or the older login
+policy), the security section —
 guardrails review and which version it applies to, the build-time scan and
 when its findings last changed, AI Maintenance and whether anything
 changed since it last ran, proposals waiting — and, for multi-service
@@ -109,10 +111,20 @@ func runAppsGetCore(stdout, stderr io.Writer, apiURL, apiToken, alias string, js
 	if dep.HealthCheck != nil {
 		fmt.Fprintf(stdout, "   Health:   %s (%dms)\n", dep.HealthCheck.Status, dep.HealthCheck.ResponseTimeMs)
 	}
-	if dep.RequireLogin {
-		fmt.Fprintf(stdout, "   Login:    required (%s)\n", orDash(dep.AppAccessPolicy))
+	// App type and App users in customer words (DIB-2153). An app whose
+	// settings are none of the App users choices has no app_users: its
+	// type, when known, and the sign-in setting as before.
+	if dep.AppUsers != "" {
+		fmt.Fprintf(stdout, "   App users: %s\n", appusers.Summary(dep.AppType, dep.AppUsers))
 	} else {
-		fmt.Fprintf(stdout, "   Login:    public\n")
+		if dep.AppType != "" {
+			fmt.Fprintf(stdout, "   App type: %s\n", appusers.TypeName(dep.AppType))
+		}
+		if dep.RequireLogin {
+			fmt.Fprintf(stdout, "   Login:    required (%s)\n", orDash(dep.AppAccessPolicy))
+		} else {
+			fmt.Fprintf(stdout, "   Login:    public\n")
+		}
 	}
 	if dep.Error != "" {
 		fmt.Fprintf(stdout, "   Error:    %s\n", dep.Error)

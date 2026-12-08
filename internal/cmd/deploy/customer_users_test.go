@@ -201,7 +201,7 @@ func TestAppsSignUp(t *testing.T) {
 		t.Errorf("body = %s", (*calls)[1].body)
 	}
 	errb.Reset()
-	if code := runAppsSignUpCore(&out, &errb, url, "tok", "open", "on", false); code != 6 || !strings.Contains(errb.String(), "--access-policy invite_only") {
+	if code := runAppsSignUpCore(&out, &errb, url, "tok", "open", "on", false); code != 6 || !strings.Contains(errb.String(), "--app-users anyone_who_signs_in") || !strings.Contains(errb.String(), "--access-policy invite_only") {
 		t.Fatalf("policy: %d %s", code, errb.String())
 	}
 	errb.Reset()

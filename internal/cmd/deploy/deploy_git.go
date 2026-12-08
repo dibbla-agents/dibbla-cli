@@ -48,7 +48,7 @@ type gitDeployInput struct {
 // app's stored configuration. Naming them beats ignoring them.
 var gitFlagsNotInGitMode = []string{
 	"service", "env", "env-file", "replace-env", "cpu", "memory", "cpu-request", "cpu-limit", "memory-request", "memory-limit", "port", "favicon", "require-login",
-	"access-policy", "google-scopes", "microsoft-scopes", "target-env",
+	"access-policy", "app-type", "app-users", "google-scopes", "microsoft-scopes", "target-env",
 	"profile", "no-public",
 }
 

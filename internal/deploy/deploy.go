@@ -141,8 +141,13 @@ type Options struct {
 	Port           string // e.g. 3000
 	FaviconURL     string // e.g. https://example.com/favicon.ico
 	// Login guard settings
-	RequireLogin    bool     // Require authentication to access the app
-	AccessPolicy    string   // "all_members" or "invite_only"
+	RequireLogin bool   // Require authentication to access the app
+	AccessPolicy string // "all_members" or "invite_only"
+	// AppType (internal | external) and AppUsers, who can open the app
+	// (DIB-2153). Sent only when set; AppUsers sets the type too and is
+	// never combined with RequireLogin/AccessPolicy (checked by the caller).
+	AppType         string
+	AppUsers        string
 	GoogleScopes    []string // Google OAuth scopes to request
 	MicrosoftScopes []string // Microsoft Graph scopes to request (e.g. Files.ReadWrite)
 	// Deploy message, used as the VCS commit subject on the server side.
@@ -638,6 +643,8 @@ func upload(opts Options, archive []byte, appName string, r render.Renderer, com
 		_ = writeField("require_login", "true")
 	}
 	_ = writeField("app_access_policy", opts.AccessPolicy)
+	_ = writeField("app_type", opts.AppType)
+	_ = writeField("app_users", opts.AppUsers)
 	if len(opts.GoogleScopes) > 0 {
 		scopesJSON, _ := json.Marshal(opts.GoogleScopes)
 		_ = writeField("google_scopes", string(scopesJSON))

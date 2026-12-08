@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/dibbla-agents/dibbla-cli/internal/apps"
+	"github.com/dibbla-agents/dibbla-cli/internal/appusers"
 	"github.com/dibbla-agents/dibbla-cli/internal/config"
 	deploypkg "github.com/dibbla-agents/dibbla-cli/internal/deploy"
 	"github.com/dibbla-agents/dibbla-cli/internal/platform"
@@ -33,8 +34,15 @@ var appsCmd = &cobra.Command{
 var appsListCmd = &cobra.Command{
 	Use:   "list",
 	Short: "List all deployed Dibbla applications",
-	Long:  `Fetches and displays a list of all applications deployed to the Dibbla platform.`,
-	Run:   runAppsList,
+	Long: `Fetches and displays a list of all applications deployed to the Dibbla platform.
+
+APP USERS is the app's App type and who can open it, e.g.
+"External · Anyone who signs in" or "Internal · Teams and people". An app
+whose settings are an older combination that is none of the App users
+choices (an email domain, say) shows its sign-in setting instead.
+--json prints the server's document as it is (app_type, app_users,
+require_login, app_access_policy, …).`,
+	Run: runAppsList,
 }
 
 var appsDeleteCmd = &cobra.Command{
@@ -48,7 +56,7 @@ var appsDeleteCmd = &cobra.Command{
 var appsUpdateCmd = &cobra.Command{
 	Use:   "update <alias>",
 	Short: "Update a deployment",
-	Long: `Updates an existing app (app name, app icon, env vars, replicas, CPU, memory, port).
+	Long: `Updates an existing app (app name, app icon, App type and App users, env vars, replicas, CPU, memory, port).
 
 The app name and app icon are what the app is called and shown with in the
 Apps list, on the app card, in the app's header and on its sign-in page; the
@@ -101,6 +109,12 @@ has an account) and reset (forgot password).
 The mail is laid out in the app's name, icon and colours for you. Every wrong
 text is reported at once with its flag and reason; nothing is changed. A text
 dibbla.yaml sets (login.email.verify.subject) is changed there instead.
+
+` + appusers.HelpSection + `
+  dibbla apps update myapp --app-users anyone_who_signs_in
+  dibbla apps update myapp --app-type internal --app-users teams_and_people
+Changing who can open an app that exists needs an organization owner or
+admin, or the app's owner.
 
 Variables are changed by name: -e and --env-file set the ones they name,
 --unset removes one, and every other variable and every secret stays as it
@@ -163,6 +177,9 @@ var (
 	updateLoginReset      bool
 	updateRequireLogin    string
 	updateAccessPolicy    string
+	updateAppType         string
+	updateAppUsers        string
+	appsListJSON          bool
 	updateGoogleScopes    []string
 	updateMicrosoftScopes []string
 	restartService        string
@@ -218,13 +235,27 @@ func init() {
 		appsUpdateCmd.MarkFlagsMutuallyExclusive(f.flag, "login-reset")
 	}
 	appsUpdateCmd.Flags().StringVar(&updateFavicon, "favicon", "", "Favicon URL (use \"\" to clear)")
-	appsUpdateCmd.Flags().StringVar(&updateRequireLogin, "require-login", "", "Require login: true or false")
-	appsUpdateCmd.Flags().StringVar(&updateAccessPolicy, "access-policy", "", "Access policy: all_members, invite_only, or \"\" to clear")
+	appsUpdateCmd.Flags().StringVar(&updateAppType, "app-type", "", appusers.AppTypeFlagHelp)
+	appsUpdateCmd.Flags().StringVar(&updateAppUsers, "app-users", "", appusers.AppUsersFlagHelp)
+	appsUpdateCmd.Flags().StringVar(&updateRequireLogin, "require-login", "", "Require login: true or false (older; --app-users is the newer way)")
+	appsUpdateCmd.Flags().StringVar(&updateAccessPolicy, "access-policy", "", "Access policy: all_members, invite_only, or \"\" to clear (older; --app-users is the newer way)")
+	appsListCmd.Flags().BoolVar(&appsListJSON, "json", false, "Print the raw API document")
 	appsUpdateCmd.Flags().StringArrayVar(&updateGoogleScopes, "google-scopes", nil, "Google OAuth scope URL (repeatable, use \"\" to clear)")
 	appsUpdateCmd.Flags().StringArrayVar(&updateMicrosoftScopes, "microsoft-scopes", nil, "Microsoft Graph scope, e.g. Files.ReadWrite (repeatable, use \"\" to clear)")
 }
 
 func runAppsList(cmd *cobra.Command, args []string) {
+	if appsListJSON {
+		cfg := config.Load()
+		requireToken(cfg)
+		_, raw, err := apps.ListAppsRaw(cfg.APIURL, cfg.APIToken)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%s Failed to list applications: %v\n", platform.Icon("❌", "[X]"), err)
+			os.Exit(1)
+		}
+		fmt.Println(string(raw))
+		return
+	}
 	fmt.Printf("%s Retrieving Dibbla applications...\n", platform.Icon("🌱", "[>]"))
 	fmt.Println()
 
@@ -254,16 +285,37 @@ const appsListNameWidth = 24
 // printAppsTable is the list's table. NAME is the app name (DIB-2060), and
 // the alias for an app without one — the way every surface shows it.
 func printAppsTable(w io.Writer, deps []apps.Deployment) {
-	row := "%-20s %-" + fmt.Sprint(appsListNameWidth) + "s %-40s %-15s %s\n"
-	fmt.Fprintf(w, row, "ALIAS", "NAME", "URL", "STATUS", "LAST DEPLOYED")
-	fmt.Fprintf(w, row, "-----", "----", "---", "------", "-------------")
+	row := "%-20s %-" + fmt.Sprint(appsListNameWidth) + "s %-40s %-15s %-20s %s\n"
+	fmt.Fprintf(w, row, "ALIAS", "NAME", "URL", "STATUS", "LAST DEPLOYED", "APP USERS")
+	fmt.Fprintf(w, row, "-----", "----", "---", "------", "-------------", "---------")
 	for _, dep := range deps {
 		deployedAt := "N/A"
 		if dep.DeployedAt != nil {
 			deployedAt = dep.DeployedAt.Local().Format("2006-01-02 15:04:05")
 		}
-		fmt.Fprintf(w, row, dep.Alias, padRunes(appNameOrAlias(dep.DisplayName, dep.Alias), appsListNameWidth), dep.URL, dep.Status, deployedAt)
+		fmt.Fprintf(w, row, dep.Alias, padRunes(appNameOrAlias(dep.DisplayName, dep.Alias), appsListNameWidth), dep.URL, dep.Status, deployedAt, appUsersSummary(dep))
 	}
+}
+
+// appUsersSummary is an app's App type and App users in customer words
+// ("External · Anyone who signs in"). An app whose settings are none of the
+// App users choices (the server then omits app_users) shows its type, if
+// known, and its sign-in setting as before.
+func appUsersSummary(dep apps.Deployment) string {
+	if dep.AppUsers != "" {
+		return appusers.Summary(dep.AppType, dep.AppUsers)
+	}
+	login := "no sign-in"
+	if dep.RequireLogin {
+		login = "sign-in required"
+		if dep.AppAccessPolicy != "" {
+			login += " (" + dep.AppAccessPolicy + ")"
+		}
+	}
+	if dep.AppType == "" {
+		return login
+	}
+	return appusers.TypeName(dep.AppType) + " · " + login
 }
 
 // appNameOrAlias is what an app is called: its app name, else its alias.
@@ -382,6 +434,18 @@ func runAppsUpdate(cmd *cobra.Command, args []string) {
 		accessPolicy = &updateAccessPolicy
 	}
 
+	var legacyAccess []string
+	for _, f := range []string{"require-login", "access-policy"} {
+		if cmd.Flags().Changed(f) {
+			legacyAccess = append(legacyAccess, "--"+f)
+		}
+	}
+	appType, appUsers, err := appusers.CheckFlags(updateAppType, updateAppUsers, legacyAccess)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "%s %v\n", platform.Icon("❌", "[X]"), err)
+		os.Exit(5)
+	}
+
 	var googleScopes []string
 	if cmd.Flags().Changed("google-scopes") {
 		googleScopes = updateGoogleScopes
@@ -392,9 +456,9 @@ func runAppsUpdate(cmd *cobra.Command, args []string) {
 		microsoftScopes = updateMicrosoftScopes
 	}
 
-	hasDeploymentUpdate := updateCPURequest != "" || updateCPULimit != "" || updateMemoryRequest != "" || updateMemoryLimit != "" || len(envMap) > 0 || len(updateUnset) > 0 || updateReplaceEnv || replicas != nil || updateCPU != "" || updateMemory != "" || port != nil || faviconURL != nil || requireLogin != nil || accessPolicy != nil || googleScopes != nil || microsoftScopes != nil
+	hasDeploymentUpdate := updateCPURequest != "" || updateCPULimit != "" || updateMemoryRequest != "" || updateMemoryLimit != "" || len(envMap) > 0 || len(updateUnset) > 0 || updateReplaceEnv || replicas != nil || updateCPU != "" || updateMemory != "" || port != nil || faviconURL != nil || requireLogin != nil || accessPolicy != nil || appType != "" || appUsers != "" || googleScopes != nil || microsoftScopes != nil
 	if !hasDeploymentUpdate && !profile.any() {
-		fmt.Printf("%s Error: specify at least one of --name, --icon, --remove-icon, --login-* (see --help), --login-reset, --env (-e), --env-file, --unset, --replace-env, --replicas, --cpu, --cpu-request, --cpu-limit, --memory, --memory-request, --memory-limit, --port, --favicon, --require-login, --access-policy, --google-scopes, or --microsoft-scopes\n", platform.Icon("❌", "[X]"))
+		fmt.Printf("%s Error: specify at least one of --name, --icon, --remove-icon, --login-* (see --help), --login-reset, --env (-e), --env-file, --unset, --replace-env, --replicas, --cpu, --cpu-request, --cpu-limit, --memory, --memory-request, --memory-limit, --port, --favicon, --app-type, --app-users, --require-login, --access-policy, --google-scopes, or --microsoft-scopes\n", platform.Icon("❌", "[X]"))
 		fmt.Println()
 		fmt.Println("Examples:")
 		fmt.Println("  dibbla apps update myapp --name \"Team todo\"")
@@ -406,8 +470,8 @@ func runAppsUpdate(cmd *cobra.Command, args []string) {
 		fmt.Println("  dibbla apps update myapp --replicas 3")
 		fmt.Println("  dibbla apps update myapp --cpu 500m --memory 512Mi --port 3000")
 		fmt.Println("  dibbla apps update myapp --favicon https://example.com/favicon.ico")
-		fmt.Println("  dibbla apps update myapp --require-login true")
-		fmt.Println("  dibbla apps update myapp --access-policy invite_only")
+		fmt.Println("  dibbla apps update myapp --app-users anyone_who_signs_in")
+		fmt.Println("  dibbla apps update myapp --app-type internal --app-users teams_and_people")
 		fmt.Println("  dibbla apps update myapp --google-scopes https://www.googleapis.com/auth/drive.readonly")
 		fmt.Println("  dibbla apps update myapp --microsoft-scopes Files.ReadWrite")
 		os.Exit(1)
@@ -442,6 +506,8 @@ func runAppsUpdate(cmd *cobra.Command, args []string) {
 		FaviconURL:           faviconURL,
 		RequireLogin:         requireLogin,
 		AppAccessPolicy:      accessPolicy,
+		AppType:              appType,
+		AppUsers:             appUsers,
 		GoogleScopes:         googleScopes,
 		MicrosoftScopes:      microsoftScopes,
 		AllowSecretShapedEnv: updateAllowSecretEnv && len(envMap) > 0,
@@ -469,6 +535,9 @@ func runAppsUpdate(cmd *cobra.Command, args []string) {
 	fmt.Printf("   Status: %s\n", dep.Status)
 	if dep.HealthCheck != nil {
 		fmt.Printf("   Health: %s (%dms)\n", dep.HealthCheck.Status, dep.HealthCheck.ResponseTimeMs)
+	}
+	if dep.AppType != "" || dep.AppUsers != "" {
+		fmt.Printf("   App users: %s\n", appUsersSummary(*dep))
 	}
 }
 
