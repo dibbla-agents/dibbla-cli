@@ -1075,8 +1075,7 @@ Your organization's **customer users** are its own customers: people you let
 into your apps without making them members of the organization. They sign in
 on the app's sign-in page and go straight into the app — no Dibbla organization
 of their own, no seat, and only the apps you give them. Access is per app.
-Business and Enterprise; owners and admins manage them. On Hobby every command
-says that customer users are part of Business and points at `dibbla upgrade`.
+Every plan, Hobby included; owners and admins manage them.
 
 | Command | Details |
 |------|---------|
@@ -1085,7 +1084,7 @@ says that customer users are part of Business and points at `dibbla upgrade`.
 | `dibbla customer-users grant <email> --app <alias> [--role user\|admin]` | Give a customer user one more app. For someone not signed in yet it adds an invitation to that app. |
 | `dibbla customer-users revoke <email> --app <alias>` | Take one app away (or withdraw the pending invitation to it); they keep their other apps. Exit 4 when they do not have it. |
 | `dibbla customer-users remove <email> [--yes \| -y]` | Remove them from your customer users: access to every app and every invitation in the organization goes; their Dibbla account is kept. Without a terminal and without `--yes`: exit 5, zero requests. |
-| **Exit codes** | 3 plan (`PLAN_FEATURE_UNAVAILABLE`) or role, 4 not found, 5 invalid request, 6 conflict |
+| **Exit codes** | 3 role, 4 not found, 5 invalid request, 6 conflict |
 
 ### apps sign-up
 

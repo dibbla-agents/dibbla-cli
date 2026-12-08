@@ -599,14 +599,14 @@ Fetches the hostname's live status from the edge and explains it.
 
 ### `customer-users`
 
-Your organization's customer users: people you let into your apps without making them members (no seat, no organization of their own, only the apps you give them). Business and Enterprise; owners and admins manage them. On Hobby the commands say so and point at `dibbla upgrade`.
+Your organization's customer users: people you let into your apps without making them members (no seat, no organization of their own, only the apps you give them). Every plan, Hobby included; owners and admins manage them.
 
 -   **`list [--app <alias>] [--json]`** — each customer user with their apps, how they came (invited, signed up, or already had access: on an app's list before customer users existed) and last sign-in, then invitations not yet used.
 -   **`invite <email> --app <alias> [--app …] [--role user|admin] [--json]`** — access at once for an existing account, otherwise on first sign-in.
 -   **`grant <email> --app <alias> [--role user|admin]`** — one more app. **`revoke <email> --app <alias>`** — one app less (or withdraw that invitation).
 -   **`remove <email> [--yes]`** — every app and invitation in the organization goes; the account is kept.
 -   **`dibbla apps sign-up <alias> [on|off]`** — Let people sign up: anyone who signs in on the app's sign-in page gets the app and becomes a customer user. The newer way is `dibbla apps update <alias> --app-users anyone_who_signs_in` (External with Anyone who signs in, every plan, Hobby included); `sign-up` still works on an app set to its list of invited people.
--   **Exit codes:** 3 plan or role, 4 not found, 5 invalid request, 6 conflict.
+-   **Exit codes:** 3 role, 4 not found, 5 invalid request, 6 conflict.
 
 ### `notifications`
 

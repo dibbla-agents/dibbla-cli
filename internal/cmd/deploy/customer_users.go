@@ -34,8 +34,8 @@ an account gets access at once, anyone else on their first sign-in. With
 'dibbla apps update <alias> --app-users anyone_who_signs_in', people can also
 sign up to an app themselves.
 
-Customer users are part of Business and Enterprise. Owners and admins of the
-organization manage them.
+Customer users are part of every plan, Hobby included. Owners and admins of
+the organization manage them.
 
 Examples:
   dibbla customer-users list
@@ -147,7 +147,8 @@ func init() {
 	appsCmd.AddCommand(appsSignUpCmd)
 }
 
-// customerUsersPlanLine is said on Hobby, where there are no customer users.
+// customerUsersPlanLine is said only when a server refuses customer users
+// for the plan (an older server: they are on every plan since DIB-2150).
 const customerUsersPlanLine = "Customer users are part of Business. Upgrade to Business to let people into your apps without making them members."
 
 // reportCustomerUsersError prints a refusal in the server's words, with the

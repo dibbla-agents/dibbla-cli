@@ -360,7 +360,7 @@ Full flags, statuses and JSON shapes: [reference.md § domains](reference.md).
 - **List:** `dibbla customer-users list` (each person with their apps, invited, signed up or already had access (on an app's list before customer users existed), last sign-in; then invitations not yet used). `--app <alias>` for one app.
 - **Let people sign up:** `dibbla apps update <alias> --app-users anyone_who_signs_in` — the app becomes External with **Anyone who signs in**: anyone who signs in on that app's sign-in page gets the app and becomes a customer user, on every plan, Hobby included. `--app-users invited_people_only` stops new sign-ups and keeps those who signed up. The older `dibbla apps sign-up <alias> on|off` still works on an app set to its list of invited people.
 - **Invite / give / take away:** `invite <email> --app <alias>` (access at once with an existing account, otherwise on first sign-in), `grant <email> --app <alias>` for one more app, `revoke <email> --app <alias>` for one app less, `remove <email> --yes` for all of them (their account is kept).
-- **Business and Enterprise only.** On Hobby the commands say so and point at `dibbla upgrade` — tell the user plainly. Owners and admins manage customer users.
+- **Every plan, Hobby included.** Owners and admins manage customer users.
 
 Full flags: [reference.md § customer-users](reference.md).
 
