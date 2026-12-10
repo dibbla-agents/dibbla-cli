@@ -11,6 +11,7 @@ import (
 	"github.com/dibbla-agents/dibbla-cli/internal/appusers"
 	"github.com/dibbla-agents/dibbla-cli/internal/config"
 	"github.com/dibbla-agents/dibbla-cli/internal/platform"
+	"github.com/dibbla-agents/dibbla-cli/internal/scope"
 	"github.com/dibbla-agents/dibbla-cli/internal/vcs"
 	"github.com/spf13/cobra"
 )
@@ -359,7 +360,7 @@ func reportAppError(stderr io.Writer, verb, alias string, err error) int {
 		// checks capability disabled, an endpoint is not deployed yet) would
 		// make the hint a wrong answer.
 		if statusErr.Status == 404 && (statusErr.Code == "" || statusErr.Code == "NOT_FOUND") {
-			fmt.Fprintln(stderr, "  hint: run 'dibbla apps list' to see available aliases.")
+			scope.WriteAppNotFoundHint(stderr)
 		}
 		return statusErr.ExitCode()
 	}

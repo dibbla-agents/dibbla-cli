@@ -12,6 +12,32 @@ shell and a signed-in CLI; install that one for a surface whose only access is
 the `platform_*` tools. Handing an agent the wrong one gives it thousands of
 lines of instructions it cannot act on.
 
+## Can't find the app? Check where you are first
+
+The server answers "not found" for an app in **another organization** on
+purpose — it never reveals that an app exists elsewhere. A wrong organization or
+a wrong context (dev instead of prod, your own org instead of the one you were
+just invited to) therefore looks exactly like a missing app. `dibbla apps list`
+names where it looked (`Showing apps in <org> (context <name>, <server>).`), and
+every app "not found" says the same.
+
+Before you conclude that an app does not exist, that an invitation did not go
+through, or that you are logged in to the wrong account:
+
+1. `dibbla status` — shows the context, the server, the organization and where
+   each came from (`--org`, `DIBBLA_ORG_ID`, `--context`, `DIBBLA_CONTEXT`,
+   `DIBBLA_API_TOKEN`).
+2. `dibbla org list` — every organization you belong to on this server, read
+   live, so one you were just invited to is there. Then `dibbla context list`
+   for the other servers you are logged in to.
+3. Look there **for this one command first**: `dibbla apps list --org <id>`,
+   `dibbla apps get <alias> --context <name>`. Nothing is stored.
+4. Only when it is found, and only after telling the user, switch for good:
+   `dibbla org use <name>` or `dibbla context use <name>`. Switching changes
+   where every later command — including deploys and deletes — acts.
+
+The app is missing only when every organization and context has been checked.
+
 ## Secrets — rules for an AI agent
 
 A secret's value never passes through you. Dibbla makes secrets write-only — no
@@ -184,7 +210,7 @@ The `apps` command manages deployed applications.
 Lists all deployed applications.
 
 -   **Usage:** `dibbla apps list [--json]`
--   **Output:** A table with application alias, name, URL, status, last deployment date and App users — the App type and who can open the app, e.g. `External · Anyone who signs in`. `--json` prints the server's document, with `app_type` and `app_users`.
+-   **Output:** First `Showing apps in <org> (context <name>, <server>).` — where it looked, plus any `--org`/`DIBBLA_ORG_ID`/`--context`/`DIBBLA_CONTEXT`/`DIBBLA_API_TOKEN` override — then a table with application alias, name, URL, status, last deployment date and App users — the App type and who can open the app, e.g. `External · Anyone who signs in`. `--json` prints the server's document, with `app_type` and `app_users`. An empty list says `No applications in <org> yet.`; both end by pointing at `dibbla org list`, `dibbla apps list --org <id>` and `dibbla context list`, because the app may be in another organization or context (see "Can't find the app?").
 -   **Example:** `dibbla apps list`
 
 #### `apps update`

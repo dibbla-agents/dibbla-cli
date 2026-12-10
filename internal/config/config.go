@@ -54,7 +54,24 @@ type Config struct {
 	// when none was in play (env-driven usage, CI, or a machine with no
 	// contexts configured yet).
 	Context string
+
+	// ContextSource says where Context came from: ContextFromFlag,
+	// ContextFromEnv or ContextFromCurrent; empty with no context.
+	ContextSource string
+	// OrgSource says where OrgID came from: OrgFromFlag, OrgFromEnv or
+	// OrgFromContext; empty when no org is selected (account default).
+	OrgSource string
+	// EnvToken is true when DIBBLA_API_TOKEN (or CI) decided the credentials,
+	// so no context was read at all.
+	EnvToken bool
 }
+
+// Where the organization came from (Config.OrgSource).
+const (
+	OrgFromFlag    = "--org"
+	OrgFromEnv     = "DIBBLA_ORG_ID"
+	OrgFromContext = "context"
+)
 
 // Load reads configuration from environment variables, .env file, and OS credential store.
 // In CI or when DIBBLA_API_TOKEN is set, only env is used. Otherwise stored credentials from
@@ -87,17 +104,24 @@ func Load() *Config {
 	}
 
 	envOrg := strings.TrimSpace(os.Getenv("DIBBLA_ORG_ID"))
+	orgSource := ""
+	if envOrg != "" {
+		orgSource = OrgFromEnv
+	}
 	if FlagOrgID != "" {
 		envOrg = strings.TrimSpace(FlagOrgID)
+		orgSource = OrgFromFlag
 	}
 
 	cfg := &Config{
-		APIURL:   DefaultAPIURL,
-		APIToken: envToken,
-		OrgID:    envOrg,
+		APIURL:    DefaultAPIURL,
+		APIToken:  envToken,
+		OrgID:     envOrg,
+		OrgSource: orgSource,
 	}
 
 	if envToken != "" || platform.IsCI() {
+		cfg.EnvToken = true
 		// Use env only; do not read the keyring, the credentials file or the
 		// context list.
 		if envURL != "" {
@@ -125,6 +149,7 @@ func Load() *Config {
 		return cfg
 	}
 	cfg.Context = resolved.Name
+	cfg.ContextSource = resolved.NameSource
 	if resolved.Token != "" {
 		cfg.APIToken = resolved.Token
 		if resolved.APIURL != "" {
@@ -144,6 +169,9 @@ func Load() *Config {
 	if cfg.OrgID == "" {
 		cfg.OrgID = resolved.OrgID
 		cfg.OrgName = resolved.OrgName
+		if cfg.OrgID != "" {
+			cfg.OrgSource = OrgFromContext
+		}
 	}
 
 	// Normalize: strip trailing slashes and null bytes that some OS credential

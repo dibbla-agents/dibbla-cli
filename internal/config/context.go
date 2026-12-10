@@ -38,8 +38,11 @@ const (
 // back to the production default is how a multi-server tool sends a command to
 // the wrong server.
 type Resolved struct {
-	Name       string
-	Explicit   bool // the name came from --context or DIBBLA_CONTEXT, not from `current:`
+	Name     string
+	Explicit bool // the name came from --context or DIBBLA_CONTEXT, not from `current:`
+	// NameSource says where Name came from: ContextFromFlag, ContextFromEnv
+	// or ContextFromCurrent. Empty when no context is in play.
+	NameSource string
 	APIURL     string
 	Token      string
 	OrgID      string
@@ -49,19 +52,31 @@ type Resolved struct {
 	Err        error
 }
 
+// Where the active context's name came from (Resolved.NameSource,
+// Config.ContextSource).
+const (
+	ContextFromFlag    = "--context"
+	ContextFromEnv     = "DIBBLA_CONTEXT"
+	ContextFromCurrent = "current"
+)
+
 // activeContextName resolves which context a command should use, in
 // precedence order: the --context flag, then DIBBLA_CONTEXT, then the
-// `current:` entry in config.yaml. explicit reports whether the answer came
-// from one of the first two, which is what makes "you named a context that
-// does not exist" distinguishable from "nothing is configured yet".
-func activeContextName(cfg *contextcfg.Config) (name string, explicit bool) {
+// `current:` entry in config.yaml. source says which one answered: the first
+// two are explicit, which is what makes "you named a context that does not
+// exist" distinguishable from "nothing is configured yet", and output names
+// them so an override that put the user somewhere unexpected is visible.
+func activeContextName(cfg *contextcfg.Config) (name, source string) {
 	if n := strings.TrimSpace(ContextOverride); n != "" {
-		return n, true
+		return n, ContextFromFlag
 	}
 	if n := strings.TrimSpace(os.Getenv("DIBBLA_CONTEXT")); n != "" {
-		return n, true
+		return n, ContextFromEnv
 	}
-	return strings.TrimSpace(cfg.Current), false
+	if n := strings.TrimSpace(cfg.Current); n != "" {
+		return n, ContextFromCurrent
+	}
+	return "", ""
 }
 
 // ResolveContext returns the active context and its credentials, after running
@@ -79,7 +94,8 @@ func ResolveContext() Resolved {
 	}
 
 	r := Resolved{TokenStore: TokenStoreNone, Count: len(cfg.Contexts)}
-	r.Name, r.Explicit = activeContextName(cfg)
+	r.Name, r.NameSource = activeContextName(cfg)
+	r.Explicit = r.NameSource == ContextFromFlag || r.NameSource == ContextFromEnv
 	if r.Name == "" {
 		return r
 	}

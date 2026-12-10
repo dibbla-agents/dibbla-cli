@@ -14,6 +14,7 @@ import (
 	"github.com/dibbla-agents/dibbla-cli/internal/config"
 	"github.com/dibbla-agents/dibbla-cli/internal/deploy/render"
 	"github.com/dibbla-agents/dibbla-cli/internal/platform"
+	"github.com/dibbla-agents/dibbla-cli/internal/scope"
 	"github.com/spf13/cobra"
 )
 
@@ -271,7 +272,8 @@ func reportOperationError(stderr io.Writer, id string, err error) int {
 	if errors.As(err, &statusErr) {
 		fmt.Fprintf(stderr, "%s deploy status %s failed: %v\n", platform.Icon("❌", "[X]"), id, statusErr)
 		if statusErr.Status == 404 {
-			fmt.Fprintln(stderr, "  hint: the id is printed by git push as 'operation: deployment:…' and belongs to the organization you are logged in to.")
+			fmt.Fprintln(stderr, "  hint: the id is printed by git push as 'operation: deployment:…'.")
+			scope.WriteOperationNotFoundHint(stderr)
 		}
 		return statusErr.ExitCode()
 	}
