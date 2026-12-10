@@ -12,6 +12,7 @@ import (
 	"github.com/dibbla-agents/dibbla-cli/internal/apps"
 	"github.com/dibbla-agents/dibbla-cli/internal/config"
 	"github.com/dibbla-agents/dibbla-cli/internal/platform"
+	"github.com/dibbla-agents/dibbla-cli/internal/scope"
 	"github.com/spf13/cobra"
 )
 
@@ -175,7 +176,7 @@ func reportCustomerUsersError(stderr io.Writer, verb string, err error) int {
 		case se.Message != "":
 			fmt.Fprintf(stderr, "%s %s failed: %s\n", platform.Icon("❌", "[X]"), verb, se.Message)
 			if se.Code == "NOT_FOUND" && strings.HasPrefix(se.Message, "App not found") {
-				fmt.Fprintln(stderr, "  hint: run 'dibbla apps list' to see available aliases.")
+				scope.WriteAppNotFoundHint(stderr)
 			}
 			return se.ExitCode()
 		}

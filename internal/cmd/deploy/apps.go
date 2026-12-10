@@ -11,7 +11,9 @@ import (
 	"github.com/dibbla-agents/dibbla-cli/internal/appusers"
 	"github.com/dibbla-agents/dibbla-cli/internal/config"
 	deploypkg "github.com/dibbla-agents/dibbla-cli/internal/deploy"
+	"github.com/dibbla-agents/dibbla-cli/internal/orgs"
 	"github.com/dibbla-agents/dibbla-cli/internal/platform"
+	"github.com/dibbla-agents/dibbla-cli/internal/scope"
 	"github.com/dibbla-agents/dibbla-cli/internal/spinner"
 	"github.com/spf13/cobra"
 )
@@ -268,15 +270,45 @@ func runAppsList(cmd *cobra.Command, args []string) {
 		os.Exit(1)
 	}
 
-	if len(deployments.Deployments) == 0 {
-		fmt.Println("No applications deployed yet.")
-		return
+	printAppsList(os.Stdout, listScope(cfg), deployments)
+}
+
+// listScope is the configuration the list header names. An org selected with
+// --org or DIBBLA_ORG_ID carries only an id; look its name up so the header
+// says "Fernwood Labs" rather than an opaque id. Best effort: on any failure
+// the header names the id, which is still the right answer.
+func listScope(cfg *config.Config) *config.Config {
+	if cfg.OrgID == "" || cfg.OrgName != "" {
+		return cfg
 	}
+	list, err := orgs.List(cfg.APIURL, cfg.APIToken, false)
+	if err != nil {
+		return cfg
+	}
+	for _, o := range list {
+		if strings.EqualFold(o.ID, cfg.OrgID) && o.Name != "" {
+			named := *cfg
+			named.OrgName = o.Name
+			return &named
+		}
+	}
+	return cfg
+}
 
-	fmt.Printf("Found %d applications:\n", deployments.Total)
-	fmt.Println()
-
-	printAppsTable(os.Stdout, deployments.Deployments)
+// printAppsList is the human view of `apps list`: where it looked, the
+// table, and where else the app may be (DIB-3113). --json never comes here.
+func printAppsList(w io.Writer, cfg *config.Config, deployments *apps.DeploymentsListResponse) {
+	fmt.Fprintln(w, scope.ListHeader(cfg))
+	fmt.Fprintln(w)
+	if len(deployments.Deployments) == 0 {
+		fmt.Fprintln(w, scope.EmptyList(cfg))
+	} else {
+		fmt.Fprintf(w, "Found %d applications:\n", deployments.Total)
+		fmt.Fprintln(w)
+		printAppsTable(w, deployments.Deployments)
+	}
+	fmt.Fprintln(w)
+	scope.WriteListFooter(w)
 }
 
 // appsListNameWidth bounds the NAME column; a longer app name is cut with "…".
@@ -562,7 +594,7 @@ func runAppsRestartCore(stdout, stderr io.Writer, apiURL, apiToken, alias, servi
 		// Distinguish 404 from generic failures so users get a focused hint.
 		if strings.Contains(err.Error(), "NOT_FOUND") || strings.Contains(strings.ToLower(err.Error()), "not found") {
 			fmt.Fprintf(stderr, "%s service not found: %s/%s\n", platform.Icon("❌", "[X]"), alias, service)
-			fmt.Fprintln(stderr, "  hint: run 'dibbla apps list' to see available aliases.")
+			scope.WriteAppNotFoundHint(stderr)
 			return 1
 		}
 		fmt.Fprintf(stderr, "%s restart failed: %v\n", platform.Icon("❌", "[X]"), err)

@@ -8,6 +8,7 @@ import (
 
 	"github.com/dibbla-agents/dibbla-cli/internal/apps"
 	"github.com/dibbla-agents/dibbla-cli/internal/platform"
+	"github.com/dibbla-agents/dibbla-cli/internal/scope"
 )
 
 // profileChange is what `apps update` asks of the app profile (DIB-2060):
@@ -93,7 +94,7 @@ func runProfileUpdate(stdout, stderr io.Writer, apiURL, apiToken, alias string, 
 			if statusErr.Message != "" {
 				fmt.Fprintf(stderr, "%s Could not %s for '%s': %s\n", platform.Icon("❌", "[X]"), what, alias, statusErr.Message)
 				if statusErr.Status == 404 && (statusErr.Code == "" || statusErr.Code == "NOT_FOUND") {
-					fmt.Fprintln(stderr, "  hint: run 'dibbla apps list' to see available aliases.")
+					scope.WriteAppNotFoundHint(stderr)
 				}
 				return statusErr.ExitCode()
 			}

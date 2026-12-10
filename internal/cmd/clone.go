@@ -17,6 +17,7 @@ import (
 	"github.com/dibbla-agents/dibbla-cli/internal/gitlink"
 	"github.com/dibbla-agents/dibbla-cli/internal/platform"
 	"github.com/dibbla-agents/dibbla-cli/internal/preflight"
+	"github.com/dibbla-agents/dibbla-cli/internal/scope"
 	"github.com/dibbla-agents/dibbla-cli/internal/vcs"
 )
 
@@ -348,8 +349,9 @@ func describeOrg(cfg *config.Config) string {
 }
 
 func orgSwitchHint(cfg *config.Config) string {
+	where := " Looked in " + scope.Where(cfg) + "."
 	if cfg != nil && cfg.OrgID != "" {
-		return "If the app lives in another organization: dibbla org list, then dibbla org use <name> (or --org <id>)."
+		return "If the app lives in another organization: dibbla org list, then dibbla org use <name> (or --org <id>); another context: dibbla context list." + where
 	}
-	return "If the app lives in another organization: dibbla org list, then dibbla org use <name>."
+	return "If the app lives in another organization: dibbla org list, then dibbla org use <name>; another context: dibbla context list." + where
 }

@@ -696,7 +696,7 @@ dibbla preview --json | jq '.active_services'
 | Item | Details |
 |------|---------|
 | **Usage** | `dibbla apps list [--json]` |
-| **Output** | Table: ALIAS, NAME, URL, STATUS, LAST DEPLOYED, APP USERS. APP USERS is the App type and who can open the app, e.g. `External · Anyone who signs in`, `Internal · Teams and people`; an app whose settings are none of the five App users choices (an approved email domain, say) shows its type and its sign-in setting instead (`Internal · sign-in required (email_domain)`). `--json` prints the server's document verbatim, with `app_type` and `app_users` (absent for such an app) on each app |
+| **Output** | First a line naming where it looked: `Showing apps in Fernwood Labs (context prod, https://api.dibbla.com).` — the organization's name (its id when only `--org`/`DIBBLA_ORG_ID` gave one and the name cannot be looked up; `your account's default organization` when none is selected), the context, the server, and any override in play (`org from --org`, `org from DIBBLA_ORG_ID`, `context from --context`, `context from DIBBLA_CONTEXT`, `token from DIBBLA_API_TOKEN`). An empty list says `No applications in <org> yet.` Both end with `Not finding the app you're looking for? It may be in another organization or context:` and `dibbla org list · dibbla apps list --org <id> · dibbla context list`. `--json` carries none of this. Then the table: ALIAS, NAME, URL, STATUS, LAST DEPLOYED, APP USERS. APP USERS is the App type and who can open the app, e.g. `External · Anyone who signs in`, `Internal · Teams and people`; an app whose settings are none of the five App users choices (an approved email domain, say) shows its type and its sign-in setting instead (`Internal · sign-in required (email_domain)`). `--json` prints the server's document verbatim, with `app_type` and `app_users` (absent for such an app) on each app |
 
 ### apps update
 
@@ -743,7 +743,7 @@ Trigger a K8s rolling restart of one service in a multi-service deployment. Idem
 | | `-q`, `--quiet` — print only the alias on success (script-friendly) |
 | | `--json` — print the JSON response body |
 | **Output** | Default: `✓ rolling restart triggered for <alias>/<service>`. JSON: full response. |
-| **Errors** | `404` (service not found) prints a hint to run `dibbla apps list`. `SERVICE_NAME_INVALID` is caught locally before the HTTP call. |
+| **Errors** | `404` (service not found) prints a hint naming the organization, context and server it looked in, and `dibbla org list · dibbla apps list --org <id> · dibbla context list`. `SERVICE_NAME_INVALID` is caught locally before the HTTP call. |
 
 **Examples:**
 ```bash
@@ -832,7 +832,7 @@ Show one deployment's record — the app's card, as the console and the connecto
 | **Arguments** | `alias` (required) — regex `^[a-z][a-z0-9-]{2,62}[a-z0-9]$`, validated locally (zero requests on failure, exit 5) |
 | **Flags** | `--json` — print the raw API document verbatim. `--review` — print the REVIEW.md the running app was deployed with, and nothing else (exit 1 when there is none) |
 | **Output** | Default: URL, status, deployed/updated times, the commit the app runs (`Commit:`), replicas, size, health, `App users: External · Anyone who signs in` (an app whose settings are none of the five choices shows `App type:` and the older `Login:` line instead; `--json` carries `app_type` and `app_users`), then a **Security** section: `Review:` the guardrails status (OK / warnings / blockers found / none) with **the version it was written for** and when, plus a warning when the running version is newer than the review; `Scan:` the build-time scan's findings (leaked secrets, then critical/high/medium/low) with when the finding set last changed; `Agent:` whether AI Maintenance is on and whether anything has changed since it last looked, its last run, and proposals waiting for a decision. For multi-service apps a per-service breakdown with ready/replica counts and a `stateful` marker. When the app's `main` is ahead of the running commit (a `git push` whose deploy failed or is still building), a `Main: <sha> — NOT running` block follows with the failure (`BUILD_FAILED — …`) and the `dibbla deploy status <id>` to read; the fix is a new commit, never a rewind |
-| **Errors** | `404` exit 4 with a hint to `apps list`; `401/403` exit 3 |
+| **Errors** | `404` exit 4 with a hint naming the organization, context and server it looked in, and pointing at `dibbla org list`, `--org <id>` and `dibbla context list` (the app may be in another organization or context); `401/403` exit 3 |
 | **Notes** | The Security section is absent on a server that predates it (it is not "no review"). "Nothing has changed since the agent last looked" means neither the running version nor the scan's finding set is newer than the last maintenance run. Findings **per severity and per package** are in `--json` under `security.scan` only as a tally; read the complete list with `dibbla apps findings <alias> --all --json` |
 
 **Examples:**

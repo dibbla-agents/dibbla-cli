@@ -95,6 +95,12 @@ func TestRunAppsGetCore_NotFound(t *testing.T) {
 	if !strings.Contains(stderr.String(), "dibbla apps list") {
 		t.Errorf("missing hint: %q", stderr.String())
 	}
+	// DIB-3113: the hint names where it looked and the other places.
+	for _, want := range []string{"Test Org (context test, https://api.example.test)", "dibbla org list", "dibbla context list"} {
+		if !strings.Contains(stderr.String(), want) {
+			t.Errorf("hint lacks %q: %q", want, stderr.String())
+		}
+	}
 }
 
 func TestRunAppsGetCore_Unauthorized(t *testing.T) {

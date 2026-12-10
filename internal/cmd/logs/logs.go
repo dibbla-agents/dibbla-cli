@@ -17,6 +17,7 @@ import (
 	"github.com/dibbla-agents/dibbla-cli/internal/config"
 	"github.com/dibbla-agents/dibbla-cli/internal/platform"
 	"github.com/dibbla-agents/dibbla-cli/internal/rolerefusal"
+	"github.com/dibbla-agents/dibbla-cli/internal/scope"
 )
 
 var (
@@ -116,7 +117,7 @@ func runLogs(cmd *cobra.Command, args []string) error {
 				}
 				return fmt.Errorf("not authorized — check your API token (got %d)", httpErr.Status)
 			case 404:
-				return fmt.Errorf("app %q not found in your organization", alias)
+				return fmt.Errorf("app %q not found in %s; it may be in another organization or context: %s", alias, scope.Where(scope.Current()), scope.ElsewhereCommands)
 			case 503:
 				return fmt.Errorf("logs are not enabled on this Dibbla instance: %s", httpErr.Body)
 			}
