@@ -2,7 +2,7 @@
 
 `@dibbla/sdk-ts` is the TypeScript (Node.js ≥ 20) counterpart of [sdk-go.md](sdk-go.md). A worker built with it registers **functions** (callable from workflows, agents and MCP clients) and **jobs** (run by pipelines) with the Dibbla workflow engine over gRPC. The two SDKs speak the same protocol and are held to the same behaviour by a cross-SDK conformance suite, so everything the platform does with a Go worker — publishing it as a Connector, caller identity, workload identity, the call history — works the same for a TypeScript one.
 
-Reach for it when the person writes Node/TypeScript, or already has an MCP server written with the standard MCP SDK (`@modelcontextprotocol/sdk`) and wants Dibbla to own login, access and call logging (§6).
+**Not the default.** New Connectors and workers are written in Go ([sdk-go.md](sdk-go.md)). Use this SDK only when the person's existing code is Node/TypeScript and should stay that way — typically an MCP server already written with the standard MCP SDK (`@modelcontextprotocol/sdk`) that should get Dibbla's login, access and call logging (§6) — or when they ask for TypeScript.
 
 ## 1. Start: `dibbla create ts-connector <name>`
 
