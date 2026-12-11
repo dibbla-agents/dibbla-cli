@@ -201,6 +201,17 @@ This command creates a new Go worker project from a template.
     5.  It creates the project structure.
 -   **Example:** `dibbla create go-worker my-awesome-worker`
 
+#### `create ts-connector`
+
+Creates a Connector written in TypeScript with `@dibbla/sdk-ts`: its functions become MCP tools at `https://mcp.dibbla.com/platform/servers/<name>`, with sign-in, access and call history from the platform.
+
+-   **Usage:** `dibbla create ts-connector <name> [--skip-install]`
+-   **Arguments:**
+    -   `name` (required): the directory, the npm package and the tool server name (`mcp:` in `dibbla.yaml`). 1–64 lower-case letters, digits, `.`, `_`, `-`.
+-   **Behaviour:** non-interactive; writes the embedded template (no network), then runs `npm install` when npm is present (`--skip-install` skips it; the Docker build installs anyway). Refuses an existing directory.
+-   **Output project:** `src/index.ts` (one example tool returning the caller), `Dockerfile`, `dibbla.yaml` (standalone Connector), `REVIEW.md`, `docs/index.md`, `README.md`, `.env.example`. Deploys as generated.
+-   **Example:** `dibbla create ts-connector my-tools && cd my-tools && dibbla deploy . --alias my-tools`
+
 ### `apps`
 
 The `apps` command manages deployed applications.
