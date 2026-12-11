@@ -1,5 +1,5 @@
 {
-  "contract_version": "1.3.1",
+  "contract_version": "1.3.2",
   "kind": "dibbla.platform.capabilities",
   "description": "Every relevant Dibbla operation with exactly one state. A capability belongs in /platform only when a stable API backs it, it needs no caller filesystem, keyring, TTY or external binary, and it either finishes promptly or returns a durable pollable ID.",
   "states": [
@@ -1019,9 +1019,10 @@
       "scopes": [],
       "auth": "none",
       "reason": "Materialises files in a directory on the caller’s filesystem, and reads what is already there to avoid overwriting it. Nothing remote can write a file on the caller’s machine.",
-      "source": "dibbla-cli/internal/cmd/create.go:38, internal/cmd/template/register.go, internal/cmd/skills/register.go, internal/cmd/initcmd/register.go",
+      "source": "dibbla-cli/internal/cmd/create.go:38, internal/create/tsconnector.go, internal/cmd/template/register.go, internal/cmd/skills/register.go, internal/cmd/initcmd/register.go",
       "cli_commands": [
         "create go-worker",
+        "create ts-connector",
         "template install",
         "skills install",
         "skills list",
