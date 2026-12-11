@@ -185,6 +185,8 @@ forever.
 Google or Microsoft sign-in and receives the verified user in `X-User-*` headers, so
 there is no password for you to store at all. This point only applies if you chose
 to build your own.
+If your app runs an MCP server of its own, the review recommends publishing it as a
+Connector instead, so sign-in, who may use it and every call come from Dibbla.
 
 **Ask your agent.**
 

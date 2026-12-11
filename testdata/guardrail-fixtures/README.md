@@ -30,3 +30,18 @@ the tick.
 The second fixture is the important one. A check that fires on both is
 indistinguishable from a check that fires on the string `dist`, and would train
 agents to skip Check 10 — which is worse than not having it.
+
+## Check 11 — an MCP server of its own (recommend a Connector)
+
+Each fixture is a small app directory. Walk Check 11 against the whole directory.
+
+| Fixture | Expected verdict |
+|---|---|
+| `check11-node-mcp-server/` | **RECOMMENDATION** — `package.json:12` depends on `@modelcontextprotocol/sdk` and `src/server.ts:30` serves it at `/mcp` with `StreamableHTTPServerTransport`. The line points at **sdk-ts.md** (existing code is Node/TypeScript). Not a BLOCKER or WARNING; with no other findings `Review-status` stays `Ok`. |
+| `check11-python-fastmcp/` | **RECOMMENDATION** — `requirements.txt:2` depends on `fastmcp` and `app.py:16` serves it at `/mcp` (`transport="streamable-http"`). The line points at **sdk-go.md** — there is no Python SDK to point at, and Go is the default. |
+| `check11-mcp-client-only/` | **N/A** — `@modelcontextprotocol/sdk` is a dependency, but the code only uses the *client* (`Client`, `StreamableHTTPClientTransport`) and serves no MCP endpoint. Precision rule 1. |
+| `check11-connector/` | **N/A** — `dibbla.yaml` publishes the service with `mcp: build-tools` and the code uses `@dibbla/sdk-ts`. It already is a Connector. Precision rule 2. |
+
+The client-only fixture is the one that keeps the check honest: a check that fires
+on the package name alone would recommend a Connector to every app that merely
+calls an MCP server.
