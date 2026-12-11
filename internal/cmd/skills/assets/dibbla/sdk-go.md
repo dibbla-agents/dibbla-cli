@@ -2,7 +2,7 @@
 
 The Go SDK at `github.com/dibbla-agents/sdk-go` is how Go workers register **functions** and **jobs** with the Dibbla workflow runtime. A worker is a long-lived process that opens a gRPC connection to the platform, declares what it can do, and handles incoming events. The platform's workflow registry is the single source of truth — once your worker is connected, its functions become callable from any workflow YAML by `(server, function)` pair, and its jobs run as **pipeline jobs** — a pipeline (on a cron schedule, or via a pipeline webhook) makes the platform dispatch a `job_trigger` gRPC event to the worker. There is no `job_trigger` workflow-YAML node type. Pipelines — the schedule, the concurrency policy and the `pipeline.run.*` alerts that make a scheduled batch worth trusting — are their own subject: see [pipelines.md](pipelines.md).
 
-This doc covers building workers. For the workflow side (calling registered functions from YAML, validator errors, the agent+tools pattern), see [workflows.md](workflows.md). For deploying the worker as a Dibbla app, see [platform.md](platform.md).
+This doc covers building workers. For the workflow side (calling registered functions from YAML, validator errors, the agent+tools pattern), see [workflows.md](workflows.md). For deploying the worker as a Dibbla app, see [platform.md](platform.md). Writing TypeScript instead? [sdk-ts.md](sdk-ts.md) is the same model with `@dibbla/sdk-ts`.
 
 ## 1. When to use the SDK
 

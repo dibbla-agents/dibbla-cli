@@ -1,0 +1,11 @@
+# A standalone Connector: one service with `mcp:` and no `public: true`.
+# Deployed, its tools are at https://mcp.<domain>/platform/servers/{{.Name}}
+# and it is listed under Connectors in the console.
+version: 1
+
+services:
+  connector:
+    build: .
+    mcp: {{.Name}}            # the tool server name; must match SERVER_NAME
+    environment:
+      SERVER_NAME: {{.Name}}

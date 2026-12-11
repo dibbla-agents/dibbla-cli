@@ -745,7 +745,7 @@ something on the caller's own machine that no remote call can reach:
 | `cli.db.dump` | `db dump` | Needs the caller's `pg_dump` and writes to the caller's disk. |
 | `cli.clone` | `clone` | Writes a git working copy locally. Reading the same source remotely is `platform.files.get`. |
 | `cli.export` | `export` | Writes the whole app — source, database dumps, bucket objects, env files (variables with values, secrets by name only; secret values are not part of an export), compose sketch — to the caller's disk. The customer's data leaving the platform has no place in a model's context. |
-| `cli.scaffold` | `create go-worker`, `template install`, `skills install` | Materialises files in a directory on the caller's machine. |
+| `cli.scaffold` | `create go-worker`, `create ts-connector`, `template install`, `skills install` | Materialises files in a directory on the caller's machine. |
 | `cli.login`, `cli.context`, `cli.org.select` | `login`, `logout`, `context …`, `org use/clear` | The OS keyring, a TTY, and local config. Remotely, who you are and which org you act as are fixed by the grant — a model-controlled context or org switch is forbidden outright. |
 | `cli.update` | `update`, `uninstall` | Replaces a binary on the caller's machine. |
 | `cli.ai_gateway`, `cli.mcp_client_config` | `ai …`, `mcp …` | Answers about the calling machine's environment and its agent's config file. |

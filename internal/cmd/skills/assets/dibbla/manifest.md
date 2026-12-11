@@ -813,7 +813,7 @@ In dev, env-aware resolution yields `require_login=false` AND `access_policy=inv
 
 ## 13.5. Publishing a tool server as an MCP (`mcp:`)
 
-A service that runs a Dibbla tool server (a Go worker built with `sdk-go`, see [sdk-go.md](sdk-go.md)) can publish it as an MCP of its own with one line:
+A service that runs a Dibbla tool server (a worker built with `sdk-go` or `@dibbla/sdk-ts`, see [sdk-go.md](sdk-go.md) and [sdk-ts.md](sdk-ts.md)) can publish it as an MCP of its own with one line:
 
 ```yaml
 services:
@@ -829,7 +829,7 @@ services:
       SERVER_NAME: my-tools            # must be the same name as mcp:
 ```
 
-The worker itself is any `sdk-go` tool server — a `create go-worker` project, or the minimal one in [sdk-go.md](sdk-go.md): register functions under `SERVER_NAME`, start.
+The worker itself is any `sdk-go` or `sdk-ts` tool server — a `create go-worker` project, a `create ts-connector` project (a standalone Connector, ready to deploy), or the minimal one in [sdk-go.md](sdk-go.md): register functions under `SERVER_NAME`, start.
 
 - **The value is the tool server's name** — what the worker registers under (`SERVER_NAME` / `WithServerName`) — and it is the last part of the address. 1–64 characters of letters, digits, `.`, `_`, `-`; one service per name. Anything else is `MANIFEST_INVALID` at `services.<name>.mcp`.
 - **Who may deploy may publish.** No org admin exposes anything. The worker's credential in the pod is the app's workload identity, so no API token is set.

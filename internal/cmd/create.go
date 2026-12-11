@@ -15,6 +15,8 @@ import (
 func init() {
 	rootCmd.AddCommand(createCmd)
 	createCmd.AddCommand(goWorkerCmd)
+	createCmd.AddCommand(tsConnectorCmd)
+	tsConnectorCmd.Flags().BoolVar(&tsConnectorSkipInstall, "skip-install", false, "Don't run npm install after writing the files")
 }
 
 var createCmd = &cobra.Command{
@@ -33,6 +35,49 @@ Examples:
   dibbla create go-worker`,
 	Args: cobra.MaximumNArgs(1),
 	Run:  runGoWorker,
+}
+
+var tsConnectorSkipInstall bool
+
+var tsConnectorCmd = &cobra.Command{
+	Use:   "ts-connector <name>",
+	Short: "Create a Connector written in TypeScript (@dibbla/sdk-ts)",
+	Long: `Create a Connector in TypeScript: a worker built on @dibbla/sdk-ts whose
+functions become MCP tools at https://mcp.<domain>/platform/servers/<name>.
+Sign-in, the access list and the history of calls come from the platform.
+
+<name> is the directory, the tool server name (mcp: in dibbla.yaml) and the
+last part of the MCP address. The project is ready to deploy as generated:
+a Dockerfile, dibbla.yaml, one example tool, REVIEW.md and docs/index.md.
+
+Examples:
+  dibbla create ts-connector my-tools
+  cd my-tools && dibbla deploy . --alias my-tools
+  dibbla mcp server my-tools`,
+	Args: cobra.ExactArgs(1),
+	RunE: runTSConnector,
+}
+
+func runTSConnector(cmd *cobra.Command, args []string) error {
+	name := args[0]
+	if err := create.ValidateConnectorName(name); err != nil {
+		return err
+	}
+	if preflight.DirectoryExists(name) {
+		return fmt.Errorf("directory '%s' already exists", name)
+	}
+	fmt.Printf("Creating TypeScript Connector %s...\n", name)
+	if err := create.TSConnector(create.TSConnectorConfig{Name: name, SkipInstall: tsConnectorSkipInstall}); err != nil {
+		return err
+	}
+	fmt.Println()
+	fmt.Printf("%s Ready. Deploy it, then connect your assistant:\n", platform.Icon("🎉", "[*]"))
+	fmt.Printf("   cd %s\n", name)
+	fmt.Printf("   dibbla deploy . --alias %s\n", name)
+	fmt.Printf("   dibbla mcp server %s\n", name)
+	fmt.Println()
+	fmt.Println("   Your tools are in src/index.ts; README.md says how to add one.")
+	return nil
 }
 
 func runGoWorker(cmd *cobra.Command, args []string) {
