@@ -1,0 +1,17 @@
+{
+  "name": "release-notes-bot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.17.0",
+    "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0"
+  }
+}

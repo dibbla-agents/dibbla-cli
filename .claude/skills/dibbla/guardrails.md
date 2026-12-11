@@ -16,6 +16,7 @@ Most checks are mandatory on every deploy. The exceptions are the three that sta
 
 - **BLOCKER** — Must fix before deploying. Do NOT call `dibbla deploy`.
 - **WARNING** — Should fix. Present to the user and deploy only if they explicitly confirm.
+- **RECOMMENDATION** — A better way to build the same thing on Dibbla. Report it with file and line, but it never stops a deploy, needs no confirmation of its own, and never changes `Review-status` (an otherwise clean review stays `Ok`). Today only Check 11 reports one.
 
 ---
 
@@ -259,6 +260,40 @@ Reference fixtures for this check live in `testdata/guardrail-fixtures/` — one
 
 ---
 
+## Check 11: An MCP server of its own (recommend a Connector)
+
+Runs on every deploy. Most apps answer it with one line: `N/A — no MCP server in this app.`
+
+An app that serves its own MCP endpoint sits beside the platform: it needs its own login, roles and logging, and gets no Connector users list and no call history. The same tools published as a **Connector** (a worker with `mcp: <name>` in `dibbla.yaml`) get Dibbla's sign-in, the Connector's access list and every call logged. This check finds such a server and recommends the move. It is a **RECOMMENDATION**, never a BLOCKER or WARNING — the app works as it is.
+
+| What to check | Severity | Examples |
+|----------------|----------|----------|
+| The source depends on an MCP **server** SDK **and** serves an MCP endpoint over HTTP | RECOMMENDATION | Dependency — Node: `@modelcontextprotocol/sdk` in `package.json`; Go: `github.com/modelcontextprotocol/go-sdk` or `github.com/mark3labs/mcp-go` in `go.mod`; Python: `mcp` or `fastmcp` in `requirements*.txt` or `pyproject.toml`. Endpoint — a route such as `/mcp` or `/sse` (`app.post("/mcp", …)`, `http.Handle("/mcp", …)`), or a server transport: `StreamableHTTPServerTransport` / `SSEServerTransport` (Node), `mcp.NewStreamableHTTPHandler` / `mcp.NewSSEHandler` (go-sdk), `server.NewStreamableHTTPServer` / `server.NewSSEServer` (mcp-go), `.run(transport="streamable-http")`, `.streamable_http_app()`, `.sse_app()`, `.http_app()` (Python). |
+
+**Three precision rules — each one is N/A, reported in one line:**
+
+1. **Both halves, or nothing.** The dependency alone is not a finding: the same packages carry the MCP *client* (`@modelcontextprotocol/sdk/client`, `ClientSession`, `mcp.NewClient`) and the stdio transport. An app that only *calls* MCP servers, or only speaks stdio, is N/A.
+2. **Already a Connector.** A service with `mcp: <name>` in `dibbla.yaml` whose code uses `github.com/dibbla-agents/sdk-go` or `@dibbla/sdk-ts` is the recommended shape — N/A.
+3. **Per service.** In a multi-service manifest, judge each service's own build directory; one Connector service does not make a sibling's own `/mcp` route N/A.
+
+**Where it points** — follow the rule in SKILL.md: Go is the default.
+
+- Existing code is Node/TypeScript → [sdk-ts.md](sdk-ts.md) (§6 ports a tool from `@modelcontextprotocol/sdk`).
+- Go, Python or anything else → [sdk-go.md](sdk-go.md).
+
+**If found**, add one line under this check in the report and `REVIEW.md`, naming both places:
+
+```
+- [x] MCP server of its own: 1 recommendation
+  - RECOMMENDATION: `package.json:12` depends on `@modelcontextprotocol/sdk` and `src/server.ts:31` serves it at `/mcp`. Publish these tools as a Connector instead, so sign-in, access and call history come from Dibbla — see sdk-ts.md §6.
+```
+
+Do not port the server as part of the review, and do not ask the user to confirm the recommendation before deploying — mention it, and offer the move as a separate piece of work.
+
+Reference fixtures for this check live in `testdata/guardrail-fixtures/check11-*` — two apps that must get the recommendation (Node → sdk-ts.md, Python → sdk-go.md) and two that must be N/A (an MCP client, an existing Connector).
+
+---
+
 ## Interactive workflow
 
 ### Step 1: Run all applicable checks
@@ -289,6 +324,7 @@ Show the user a guardrails report in this format:
   - BLOCKER: No `docs/index.md` or `APP.md` at project root — generate from templates in user-docs.md.
 - [ ] Build-context readiness: 1 BLOCKER
   - BLOCKER: `Dockerfile:12` — `COPY vendor/ ./vendor/` copies a directory the server strips from the build context. Replace with `RUN go mod download`.
+- [x] MCP server of its own: N/A — no MCP server in this app.
 
 **Result: BLOCKED** — 3 blockers must be fixed before deploying.
 ```
@@ -318,6 +354,8 @@ One-Sentence-Summary: "<brief summary of findings>"
 - `Ok` — every applicable check passed with no blockers or warnings
 - `Warnings` — no blockers found, but warnings are present (user chose to proceed)
 - `Critical` — blockers were found and fixed before deploying
+
+Recommendations (Check 11) never count: a review whose only findings are recommendations is `Ok`.
 
 Always write this file, even when all checks pass. The platform shows a red indicator when REVIEW.md is missing, **and every deploy — `dibbla deploy`, `git push`, MCP — is refused without it (`REVIEW_INCOMPLETE`).**
 

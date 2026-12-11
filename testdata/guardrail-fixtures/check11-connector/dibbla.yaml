@@ -1,0 +1,6 @@
+services:
+  connector:
+    build: .
+    mcp: build-tools
+    env:
+      SERVER_NAME: build-tools
