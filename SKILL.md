@@ -411,6 +411,11 @@ Update dibbla itself to the latest released version. The command detects how dib
 
 The `db` command manages managed databases on the Dibbla platform.
 
+**Shared databases — two rules for an AI agent, without being asked:**
+
+-   **A question about the organization's own data goes to its Shared databases first** ("how many feedback tickets came in last week?"). They are asked through the Dibbla connector (`platform_shared_databases`, read-only SQL, every question recorded); if you have it, start there. If you only have the CLI, say the person can ask from Claude with the Dibbla connector — never answer a member's question with `db connect`, which is the developer's own key with full write access.
+-   **Offer to share a new database, once.** After you created a database for an app in this conversation and its tables exist, ask once: *"Should others in the organization be able to read this?"* Yes → `dibbla db share <name> --tables … --instructions "…"`. No → do not ask again for that app. Never for a database that existed before, or one already shared.
+
 #### `db list`
 
 Lists all available databases.
