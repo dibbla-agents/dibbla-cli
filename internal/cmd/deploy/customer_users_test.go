@@ -97,8 +97,38 @@ func TestCustomerUsersInvite(t *testing.T) {
 	if (*calls)[0].body != `{"apps":["shop","crmapp"],"email":"anna@example.com"}` {
 		t.Errorf("body = %s", (*calls)[0].body)
 	}
-	if s := out.String(); !strings.Contains(s, "shop: invited — access on their first sign-in") || !strings.Contains(s, "crmapp: access now") {
-		t.Errorf("output:\n%s", s)
+	const want = "  shop: invited — access on their first sign-in\n" +
+		"  crmapp: access now (they already have an account)\n" +
+		"No email was sent. Share the app links yourself.\n"
+	if s := out.String(); !strings.HasSuffix(s, want) || strings.Count(s, "No email was sent.") != 1 || errb.Len() != 0 {
+		t.Errorf("stdout: %q, stderr: %q", s, errb.String())
+	}
+}
+
+func TestCustomerUsersInviteAlreadyInvited(t *testing.T) {
+	const response = `{"email":"anna@example.com", "apps":[{"app":"shop","status":"already_invited"}]}`
+	url, _ := cuServer(t, map[string]string{"POST " + cuPath: "201 " + response})
+	for _, jsonOut := range []bool{false, true} {
+		var out, errb bytes.Buffer
+		if code := runCustomerUsersInviteCore(&out, &errb, url, "tok", "anna@example.com", []string{"shop"}, "", jsonOut); code != 0 || errb.Len() != 0 {
+			t.Fatalf("json=%t, exit %d: %s", jsonOut, code, errb.String())
+		}
+		if jsonOut {
+			if out.String() != response+"\n" {
+				t.Errorf("changed JSON response: %q", out.String())
+			}
+			continue
+		}
+		const want = "  shop: already invited\nNo email was sent. Share the app link yourself.\n"
+		if s := out.String(); !strings.HasSuffix(s, want) || strings.Count(s, "No email was sent.") != 1 {
+			t.Errorf("output: %q", s)
+		}
+	}
+}
+
+func TestCustomerUsersInviteHelp(t *testing.T) {
+	if !strings.Contains(customerUsersInviteCmd.Long, "Dibbla does not email app invitations. Share the app link yourself.") {
+		t.Errorf("missing invitation guidance: %s", customerUsersInviteCmd.Long)
 	}
 }
 
@@ -109,12 +139,18 @@ func TestCustomerUsersInviteOnHobbyIsThePlanRefusal(t *testing.T) {
 	if code != 3 || !strings.Contains(errb.String(), "part of Business") || !strings.Contains(errb.String(), "dibbla upgrade") {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
+	if out.Len() != 0 || strings.Contains(errb.String(), "Share the app") {
+		t.Errorf("unexpected reminder on error: stdout %q, stderr %q", out.String(), errb.String())
+	}
 }
 
 func TestCustomerUsersInviteNeedsAnApp(t *testing.T) {
 	var out, errb bytes.Buffer
 	if code := runCustomerUsersInviteCore(&out, &errb, "http://unused", "tok", "a@b.example", nil, "", false); code != 5 {
 		t.Fatalf("exit %d", code)
+	}
+	if out.Len() != 0 || strings.Contains(errb.String(), "Share the app") {
+		t.Errorf("unexpected reminder on error: stdout %q, stderr %q", out.String(), errb.String())
 	}
 }
 
