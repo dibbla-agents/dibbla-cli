@@ -15,8 +15,8 @@ import (
 	"github.com/dibbla-agents/dibbla-cli/internal/apiclient"
 )
 
-// The data source commands (DIB-1440) are thin over the slim API that the
-// platform_data_sources MCP tool also calls, so what is worth pinning is the
+// The data source commands (DIB-1440) are thin over the slim API (the one
+// platform_data_sources called until DIB-3239), so what is worth pinning is the
 // wire — the request each one sends, with source "cli" — and what the caller
 // sees when the server refuses or cuts the answer.
 

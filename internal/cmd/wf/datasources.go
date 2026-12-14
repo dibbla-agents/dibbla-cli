@@ -17,9 +17,10 @@ import (
 // a managed data source (Console → MCP, or the data-source-exposures API);
 // members whose organization role meets the exposure's min_role can then ask
 // it questions: semantic search, optionally narrowed by equality filters on
-// the columns its filter_schema declares. It is the same slim endpoint the
-// platform_data_sources MCP tool calls, so the answer is the same — only the
-// audit row's source differs ("cli" here).
+// the columns its filter_schema declares. platform_data_sources, which called
+// the same slim endpoint, left the MCP connector with DIB-3239: there a member
+// asks a Shared database instead (`dibbla db share` here). The audit row's
+// source is "cli".
 
 // dataSourceMaxTopK is the search engine's own cap, shared with workflow
 // agents. The server silently cuts a larger top_k to it; the CLI refuses
@@ -30,9 +31,9 @@ var dataSourcesCmd = &cobra.Command{
 	Use:     "datasource",
 	Aliases: []string{"datasources", "ds"},
 	Short:   "Query the data sources your organization exposes to agents",
-	Long: `Query the data sources your organization has exposed to agents — the same
-sources, and the same answers, as the platform_data_sources tool on the Dibbla
-MCP connector.
+	Long: `Query the Workflows data sources your organization has exposed to agents.
+To let members (and their assistants) read a database's tables instead, share
+the database read-only: see 'dibbla db share'.
 
   dibbla datasource list
   dibbla datasource query voicelines "an angry line" --filter speaker=mario

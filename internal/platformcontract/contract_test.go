@@ -219,10 +219,10 @@ func TestVerifyFallsOnEveryDirectionOfDrift(t *testing.T) {
 // the canonicalisation broke, and that is the case this test exists for.
 func TestCanonicalDigestMatchesTheCheckedInConstants(t *testing.T) {
 	const (
-		scopesDigest       = "sha256:40511e0fbc4389d02dd6b2f7768fa4c33bb991cca51591544cc91977a460aa36"
-		errorsDigest       = "sha256:58532bcede4444fbf9fc8fdcef34b3ca014730007ab8532f147ed3c2b0590e22"
-		capabilitiesDigest = "sha256:962fa448ede90f47989f96023187ade926cd2e062c8237679ab550ebaa6d4ed4"
-		contractDigest     = "sha256:80ac24e40a12ad83a5d63ed2fe415e5551f8b80f55cd7d4525e3a369b956b334"
+		scopesDigest       = "sha256:2e2b5d4aa72c447408377db97524c3c12e00e669abb3f2cab88afb52d3777843"
+		errorsDigest       = "sha256:dadffa8b05be39a715b4ce17793fdf19bf219fa526781b2135a3695012828f8f"
+		capabilitiesDigest = "sha256:c93a3dd29787b1f013dd491138033303cd066267d9242100d18f1140b5a4d491"
+		contractDigest     = "sha256:6f9aceddfd7cb887a78fdd9fa9539c8aedc66ea9d0cd0f8f3cc82e801aeb1e6f"
 	)
 	want := map[string]string{
 		"v1/scopes.json":       scopesDigest,
@@ -280,6 +280,7 @@ func TestRegistryNamesEveryScopeExplicitly(t *testing.T) {
 		"platform:secrets:write",              //contract-pinned: hand-written inventory
 		"platform:databases:read",             //contract-pinned: hand-written inventory
 		"platform:databases:rows:read",        //contract-pinned: hand-written inventory
+		"platform:databases:sql:read",         //contract-pinned: hand-written inventory
 		"platform:databases:write",            //contract-pinned: hand-written inventory
 		"platform:databases:restore",          //contract-pinned: hand-written inventory
 		"platform:databases:delete",           //contract-pinned: hand-written inventory

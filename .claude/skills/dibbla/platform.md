@@ -695,6 +695,7 @@ the step.
 | List databases, read one, see its phase | `platform_databases` | omit `name` to list |
 | Read rows | `platform_database_rows_query` | — |
 | Create a database | `platform_database_provision` | — |
+| Show a Shared database, share a database read-only with the organization, change the share or stop sharing (`db share`) | `platform_databases` to show; `platform_database_provision` to change | `view: share`; `action: share` \| `unshare` |
 | List buckets or read one | `platform_storage_buckets` | omit `name` to list |
 | Create a bucket or rotate its credential | `platform_storage_bucket_write` | `action` |
 | List secret names | `platform_secrets` | — |

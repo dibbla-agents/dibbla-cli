@@ -508,13 +508,14 @@ dibbla db dump mydb --output mydb.dump
 | `db delete <name>` | Delete a database (`-y` skip confirmation, `-q` quiet output) |
 | `db restore <name> -f <file>` | Restore from a dump file (e.g. pg_dump custom format) |
 | `db dump <name> [-o file]` | Download a database dump (default: `<name>.dump`) |
+| `db share <name>` | Show or change the Shared database: share it read-only with the organization (`--tables a,b`, `--users org\|team:<name>\|user:<email>`, `--instructions "…"`, `--table-description table=text`), or stop sharing (`--off`, `-y`) |
 
-### Query Data Sources
+### Query Workflows Data Sources
 
-A managed database configured as a data source with semantic search can be
-exposed to agents by an admin (Console → MCP). Exposed sources can be asked
-questions from the terminal — the same sources and the same answers as the
-`platform_data_sources` tool on the Dibbla MCP connector.
+A managed database configured as a Workflows data source with semantic search
+can be exposed to agents by an admin (Console → MCP). Exposed sources can be
+asked questions from the terminal. To let the organization read a database's
+tables instead, share it with `dibbla db share`.
 
 ```bash
 dibbla datasource list
