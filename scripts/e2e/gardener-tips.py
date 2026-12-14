@@ -17,7 +17,7 @@ binary = str(Path(sys.argv[1]).resolve())
 completed = datetime.datetime.now(datetime.timezone.utc).isoformat()
 scan = dict(deployment_id="rev", status="completed", completed_at=completed,
             vulnerabilities=dict(high=2, total=2))
-price = "$30 per app per month"
+price = "$30 per app per month, VAT included"
 requests = []
 
 
@@ -107,12 +107,22 @@ with tempfile.TemporaryDirectory() as home, http.server.ThreadingHTTPServer(("12
     assert result.count(tip) == 1 and price in result.splitlines()[-1] and "More findings" in result
     assert tip not in run("findings", "shop", "--cursor", "next")
     assert tip not in run("get", "shop")
+    # Age just the saved notice, keeping the scan current across CLI restarts.
+    [stamp] = [p for p in Path(home).rglob("gardener-tips/*/*") if p.is_file()]
+    now = datetime.datetime.now(datetime.timezone.utc)
+    stamp.write_text((now - datetime.timedelta(days=7, minutes=-1)).isoformat())
+    assert tip not in run("get", "shop")
+    stamp.write_text((now - datetime.timedelta(days=7, minutes=1)).isoformat())
+    assert tip in run("get", "shop")
+    assert tip not in run("findings", "shop", "--all")
     result = run("get", "shop", org="two")
     assert price in result.splitlines()[-1] and "Variables and secrets" in result
     with concurrent.futures.ThreadPoolExecutor(6) as pool:
         results = pool.map(lambda cmd: run(cmd, "other"), ["findings", "get"] * 3)
         assert sum(output.count(tip) for output in results) == 1
     assert tip not in run("get", "shop", tip)
+    stamp.write_text((now - datetime.timedelta(days=14)).isoformat())
+    assert tip not in run("findings", "shop", "--all")
     assert tip not in run("findings", "third", "--all", org="two")
     assert "shop" == json.loads(run("maintenance", "status", "shop", "--json"))["alias"]
     server.shutdown()
