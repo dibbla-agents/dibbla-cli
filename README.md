@@ -435,6 +435,21 @@ file's schema and the runtime model see
 
 ### Check Gardener status and review proposals
 
+Ask Gardener a read-only question about the apps you can access with
+Maintenance and Support (AI) turned on.
+
+```bash
+dibbla apps maintenance ask "How are my apps?"
+dibbla apps maintenance ask "How many visits did we have?" --app my-app --json
+```
+
+The CLI prints a complete answer or exits with an error. Use `--quiet` for
+the exit code alone. In JSON, `details.observations` shows coverage for the
+last seven full UTC days. Missing totals are null. Owners, admins and
+developers can ask up to ten questions per person in a rolling minute
+across the CLI, API and connector. If you reach the limit the CLI shows
+how many seconds to wait.
+
 Run `dibbla apps maintenance status my-app` to see what Gardener does and
 whether Maintenance and Support (AI) is off, on or active through a final
 paid day. Where available, the answer shows the monthly price per app in
