@@ -1694,10 +1694,10 @@
       "state": "not-yet-available",
       "scopes": [],
       "auth": "oauth",
-      "note": "DIB-3239 withdrew platform_data_sources from /platform: over MCP a member asks a shared database instead (platform.shared_databases.*), and Workflows data sources are unchanged inside Workflows. The CLI's datasource commands still read them through the workflow engine. DIB-3241 (data source out of the product outside Workflows, and the CLI's db share) decides whether these commands stay, and with which remote form, or go.",
+      "note": "DIB-3239 withdrew platform_data_sources from /platform: over MCP a member asks a shared database instead (platform.shared_databases.*), and Workflows data sources are unchanged inside Workflows. Decided by DIB-3241: `datasource list` and `datasource query` are hidden and deprecated in the CLI (cobra Hidden and Deprecated, the notice pointing at `dibbla db share`); shared databases replace them; they still run for existing scripts and are to be removed in a later release, which removes this row with them. No remote form will be built, so eventual_state is kept only because not-yet-available requires one; the work item that closes this row is the removal, tracked on the epic DIB-3237 until it has a story of its own.",
       "owner": "epic DIB-3237",
       "eventual_state": "remote-read",
-      "tracked_by": "DIB-3241",
+      "tracked_by": "DIB-3237",
       "cli_commands": [
         "datasource list",
         "datasource query"

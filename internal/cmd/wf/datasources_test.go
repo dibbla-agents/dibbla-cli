@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/dibbla-agents/dibbla-cli/internal/apiclient"
+	"github.com/spf13/cobra"
 )
 
 // The data source commands (DIB-1440) are thin over the slim API (the one
@@ -300,4 +301,26 @@ func captureStderr(t *testing.T, fn func()) string {
 	fn()
 	_ = w.Close()
 	return <-done
+}
+
+// DIB-3241: hidden and deprecated, yet still runnable for existing scripts,
+// and the deprecation notice does not name what it retires.
+func TestDataSourceCommandsAreHiddenAndDeprecated(t *testing.T) {
+	if !dataSourcesCmd.Hidden {
+		t.Error("datasource is not hidden")
+	}
+	for _, c := range []*cobra.Command{dataSourcesCmd, dataSourcesListCmd, dataSourcesQueryCmd} {
+		if c.Deprecated == "" {
+			t.Errorf("%s is not deprecated", c.CommandPath())
+		}
+		if strings.Contains(strings.ToLower(c.Deprecated), "data source") {
+			t.Errorf("%s: deprecation notice names data sources: %q", c.CommandPath(), c.Deprecated)
+		}
+		if !strings.Contains(c.Deprecated, "dibbla db share") {
+			t.Errorf("%s: deprecation notice does not point at dibbla db share", c.CommandPath())
+		}
+	}
+	if !dataSourcesListCmd.Runnable() || !dataSourcesQueryCmd.Runnable() {
+		t.Error("the deprecated commands must still run")
+	}
 }

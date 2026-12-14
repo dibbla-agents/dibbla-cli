@@ -221,8 +221,8 @@ func TestCanonicalDigestMatchesTheCheckedInConstants(t *testing.T) {
 	const (
 		scopesDigest       = "sha256:2e2b5d4aa72c447408377db97524c3c12e00e669abb3f2cab88afb52d3777843"
 		errorsDigest       = "sha256:dadffa8b05be39a715b4ce17793fdf19bf219fa526781b2135a3695012828f8f"
-		capabilitiesDigest = "sha256:c93a3dd29787b1f013dd491138033303cd066267d9242100d18f1140b5a4d491"
-		contractDigest     = "sha256:6f9aceddfd7cb887a78fdd9fa9539c8aedc66ea9d0cd0f8f3cc82e801aeb1e6f"
+		capabilitiesDigest = "sha256:5e8b99e3a2812b4763a3cf1867b3f32c3e6ce79363e9f97cd80a497255e5a49f"
+		contractDigest     = "sha256:34822c00f84d7ae87fc2ec49780387a2eb1687c7181f6d7c17adecea428f9421"
 	)
 	want := map[string]string{
 		"v1/scopes.json":       scopesDigest,

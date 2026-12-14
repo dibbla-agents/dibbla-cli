@@ -27,10 +27,19 @@ import (
 // instead, so nobody reads 20 hits believing they asked for 50.
 const dataSourceMaxTopK = 20
 
+// dataSourcesDeprecated is the notice cobra prints when one of these commands
+// runs. DIB-3241: the commands are hidden and deprecated — the MCP twin left
+// with DIB-3239 and the console no longer shows exposures — but they still run
+// for existing scripts until a later release removes them. The notice must not
+// name the concept it retires.
+const dataSourcesDeprecated = "shared databases replace it: share with 'dibbla db share', and members ask their assistant"
+
 var dataSourcesCmd = &cobra.Command{
-	Use:     "datasource",
-	Aliases: []string{"datasources", "ds"},
-	Short:   "Query the data sources your organization exposes to agents",
+	Use:        "datasource",
+	Aliases:    []string{"datasources", "ds"},
+	Hidden:     true,
+	Deprecated: dataSourcesDeprecated,
+	Short:      "Query the data sources your organization exposes to agents",
 	Long: `Query the Workflows data sources your organization has exposed to agents.
 To let members (and their assistants) read a database's tables instead, share
 the database read-only: see 'dibbla db share'.
@@ -45,8 +54,9 @@ source "cli"; it is not a workflow run and does not appear in
 }
 
 var dataSourcesListCmd = &cobra.Command{
-	Use:   "list",
-	Short: "List the data sources you can query",
+	Deprecated: dataSourcesDeprecated,
+	Use:        "list",
+	Short:      "List the data sources you can query",
 	Long: `List the data sources you can query: exposed, switched on, and with a min
 role your organization role meets. FILTERS are the columns a query can filter
 on, with their types; DESCRIPTION says what the source holds.
@@ -89,8 +99,9 @@ and the search targets (the configured tables, by label).`,
 }
 
 var dataSourcesQueryCmd = &cobra.Command{
-	Use:   "query <id> <question>",
-	Short: "Ask a data source a question (semantic search)",
+	Deprecated: dataSourcesDeprecated,
+	Use:        "query <id> <question>",
+	Short:      "Ask a data source a question (semantic search)",
 	Long: `Ask an exposed data source a question in natural language and print the
 closest hits. <id> is the source's ID from 'dibbla datasource list'.
 
