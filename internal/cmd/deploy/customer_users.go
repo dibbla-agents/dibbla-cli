@@ -63,7 +63,8 @@ first sign-in on the app's sign-in page. They become one of your customer
 users, never a member. Members of the organization are given app access on
 the app's Users tab instead.
 
-The apps must be set to invited people and teams only to let them in.`,
+Dibbla does not email app invitations. Share the app link yourself.
+To limit access to invited people, set App users to Invited people only.`,
 	Args: cobra.ExactArgs(1),
 	Run:  runCustomerUsersInvite,
 }
@@ -345,6 +346,11 @@ func runCustomerUsersInviteCore(stdout, stderr io.Writer, apiURL, token, email s
 		default:
 			fmt.Fprintf(stdout, "  %s: %s\n", r.App, r.Status)
 		}
+	}
+	if len(results) > 1 {
+		fmt.Fprintln(stdout, "No email was sent. Share the app links yourself.")
+	} else {
+		fmt.Fprintln(stdout, "No email was sent. Share the app link yourself.")
 	}
 	return 0
 }
