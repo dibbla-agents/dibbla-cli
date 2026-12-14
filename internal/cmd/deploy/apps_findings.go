@@ -2,18 +2,21 @@ package deploy
 
 import (
 	"fmt"
-	"github.com/dibbla-agents/dibbla-cli/internal/apps"
-	"github.com/dibbla-agents/dibbla-cli/internal/config"
-	"github.com/spf13/cobra"
 	"io"
 	"os"
+
+	"github.com/dibbla-agents/dibbla-cli/internal/apps"
+	"github.com/dibbla-agents/dibbla-cli/internal/config"
+	"github.com/dibbla-agents/dibbla-cli/internal/gardenertips"
+	"github.com/spf13/cobra"
 )
 
 func init() { appsCmd.AddCommand(newAppsFindingsCmd()) }
 
 func newAppsFindingsCmd() *cobra.Command {
 	var opts apps.FindingsOptions
-	var jsonOut, all bool
+	var output scanOutput
+	var all bool
 	cmd := &cobra.Command{Use: "findings <alias>", Short: "Read Security scan findings, status and revision", Args: cobra.ExactArgs(1),
 		Long: `Read the existing Security scan; this does not start a scan or change findings.
 Default: one page of 50 findings. Use --all to collect every page atomically,
@@ -40,7 +43,7 @@ Examples:
 			}
 			cfg := config.Load()
 			requireToken(cfg)
-			os.Exit(runAppsFindingsCore(os.Stdout, os.Stderr, cfg.APIURL, cfg.APIToken, args[0], opts, jsonOut, all))
+			os.Exit(runAppsFindingsCore(os.Stdout, os.Stderr, cfg.APIURL, cfg.APIToken, args[0], opts, output, all))
 		},
 	}
 	f := cmd.Flags()
@@ -51,13 +54,13 @@ Examples:
 	f.StringVar(&opts.Service, "service", "", "Exact service name (source secrets have no service)")
 	f.IntVar(&opts.Limit, "limit", 50, "Findings per page, 1-200")
 	f.StringVar(&opts.Cursor, "cursor", "", "next_cursor from the previous page")
-	f.BoolVar(&jsonOut, "json", false, "Print machine-readable JSON without a finding limit beyond pagination")
+	output.flags(cmd, "Print machine-readable JSON without a finding limit beyond pagination")
 	f.BoolVar(&all, "all", false, "Collect every page; emit nothing if a page fails or the scan changes")
 	cmd.MarkFlagsMutuallyExclusive("all", "cursor")
 	return cmd
 }
 
-func runAppsFindingsCore(stdout, stderr io.Writer, apiURL, apiToken, alias string, opts apps.FindingsOptions, jsonOut, all bool) int {
+func runAppsFindingsCore(stdout, stderr io.Writer, apiURL, apiToken, alias string, opts apps.FindingsOptions, output scanOutput, all bool) int {
 	if !apps.AliasRe.MatchString(alias) {
 		return invalidAlias(stderr, alias)
 	}
@@ -69,7 +72,8 @@ func runAppsFindingsCore(stdout, stderr io.Writer, apiURL, apiToken, alias strin
 	if err != nil {
 		return reportAppError(stderr, "findings", alias, err)
 	}
-	if jsonOut {
+	tips := output.tips(stdout, stderr, apiURL, apiToken)
+	if output.json {
 		fmt.Fprintln(stdout, string(raw))
 		return 0
 	}
@@ -90,6 +94,9 @@ func runAppsFindingsCore(stdout, stderr io.Writer, apiURL, apiToken, alias strin
 	}
 	if doc.HasMore {
 		fmt.Fprintf(stdout, "More findings: repeat with --cursor '%s' or restart with --all.\n", doc.NextCursor)
+	}
+	if tips {
+		gardenertips.AfterFindings(stderr, apiURL, apiToken, alias, doc)
 	}
 	return 0
 }

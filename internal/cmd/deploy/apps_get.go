@@ -10,6 +10,7 @@ import (
 	"github.com/dibbla-agents/dibbla-cli/internal/apps"
 	"github.com/dibbla-agents/dibbla-cli/internal/appusers"
 	"github.com/dibbla-agents/dibbla-cli/internal/config"
+	"github.com/dibbla-agents/dibbla-cli/internal/gardenertips"
 	"github.com/dibbla-agents/dibbla-cli/internal/platform"
 	"github.com/dibbla-agents/dibbla-cli/internal/scope"
 	"github.com/dibbla-agents/dibbla-cli/internal/vcs"
@@ -44,25 +45,24 @@ Examples:
 }
 
 var (
-	appsGetJSON   bool
+	appsGetOutput scanOutput
 	appsGetReview bool
 )
 
 func init() {
-	appsGetCmd.Flags().BoolVar(&appsGetJSON, "json", false, "Print the raw API document")
+	appsGetOutput.flags(appsGetCmd, "Print the raw API document")
 	appsGetCmd.Flags().BoolVar(&appsGetReview, "review", false, "Print the REVIEW.md the running app was deployed with, and nothing else")
 }
 
 func runAppsGet(cmd *cobra.Command, args []string) {
 	cfg := config.Load()
 	requireToken(cfg)
-	os.Exit(runAppsGetCore(os.Stdout, os.Stderr, cfg.APIURL, cfg.APIToken, args[0], appsGetJSON, appsGetReview))
+	os.Exit(runAppsGetCore(os.Stdout, os.Stderr, cfg.APIURL, cfg.APIToken, args[0], appsGetOutput, appsGetReview))
 }
 
 // runAppsGetCore is the testable inner implementation of `apps get`.
-// Returns the exit code. Side effects: writes to the given writers and one
-// HTTP GET.
-func runAppsGetCore(stdout, stderr io.Writer, apiURL, apiToken, alias string, jsonOut, reviewOut bool) int {
+// Returns the exit code and writes to the given writers.
+func runAppsGetCore(stdout, stderr io.Writer, apiURL, apiToken, alias string, output scanOutput, reviewOut bool) int {
 	if !apps.AliasRe.MatchString(alias) {
 		fmt.Fprintf(stderr, "%s alias %q does not match %s\n",
 			platform.Icon("❌", "[X]"), alias, apps.AliasRe.String())
@@ -74,7 +74,8 @@ func runAppsGetCore(stdout, stderr io.Writer, apiURL, apiToken, alias string, js
 		return reportAppError(stderr, "get", alias, err)
 	}
 
-	if jsonOut {
+	tips := output.tips(stdout, stderr, apiURL, apiToken)
+	if output.json {
 		// Emit the server document verbatim — the machine contract mirrors
 		// the API rather than a CLI-shaped subset of it.
 		fmt.Fprintln(stdout, string(raw))
@@ -147,6 +148,9 @@ func runAppsGetCore(stdout, stderr io.Writer, apiURL, apiToken, alias string, js
 		}
 	}
 	printAppEnv(stdout, apiURL, apiToken, alias)
+	if tips {
+		gardenertips.AfterCard(stderr, apiURL, apiToken, alias, dep)
+	}
 	return 0
 }
 

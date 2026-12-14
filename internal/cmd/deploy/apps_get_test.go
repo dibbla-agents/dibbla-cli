@@ -40,7 +40,7 @@ func TestRunAppsGetCore_HumanOutput(t *testing.T) {
 	defer srv.Close()
 
 	var stdout, stderr bytes.Buffer
-	if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "myapp", false, false); code != 0 {
+	if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "myapp", scanOutput{}, false); code != 0 {
 		t.Fatalf("exit %d (stderr=%q)", code, stderr.String())
 	}
 	out := stdout.String()
@@ -62,7 +62,7 @@ func TestRunAppsGetCore_JSONIsVerbatim(t *testing.T) {
 	defer srv.Close()
 
 	var stdout, stderr bytes.Buffer
-	if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "myapp", true, false); code != 0 {
+	if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "myapp", scanOutput{json: true}, false); code != 0 {
 		t.Fatalf("exit %d (stderr=%q)", code, stderr.String())
 	}
 	var got map[string]any
@@ -86,7 +86,7 @@ func TestRunAppsGetCore_NotFound(t *testing.T) {
 	defer srv.Close()
 
 	var stdout, stderr bytes.Buffer
-	if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "ghost", false, false); code != 4 {
+	if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "ghost", scanOutput{}, false); code != 4 {
 		t.Fatalf("exit %d, want 4", code)
 	}
 	if !strings.Contains(stderr.String(), "NOT_FOUND") {
@@ -111,7 +111,7 @@ func TestRunAppsGetCore_Unauthorized(t *testing.T) {
 	defer srv.Close()
 
 	var stdout, stderr bytes.Buffer
-	if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "myapp", false, false); code != 3 {
+	if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "myapp", scanOutput{}, false); code != 3 {
 		t.Fatalf("exit %d, want 3", code)
 	}
 }
@@ -124,7 +124,7 @@ func TestRunAppsGetCore_BadAliasRejectedLocally(t *testing.T) {
 	defer srv.Close()
 
 	var stdout, stderr bytes.Buffer
-	if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "Bad_Alias", false, false); code != 5 {
+	if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "Bad_Alias", scanOutput{}, false); code != 5 {
 		t.Fatalf("exit %d, want 5", code)
 	}
 	if !strings.Contains(stderr.String(), "does not match") {
@@ -162,7 +162,7 @@ func TestRunAppsGetCore_SecuritySection(t *testing.T) {
 	defer srv.Close()
 
 	var stdout, stderr bytes.Buffer
-	if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "myapp", false, false); code != 0 {
+	if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "myapp", scanOutput{}, false); code != 0 {
 		t.Fatalf("exit %d (stderr=%q)", code, stderr.String())
 	}
 	out := stdout.String()
@@ -185,7 +185,7 @@ func TestRunAppsGetCore_SecuritySection(t *testing.T) {
 	}
 
 	stdout.Reset()
-	if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "myapp", false, true); code != 0 {
+	if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "myapp", scanOutput{}, true); code != 0 {
 		t.Fatalf("--review exit %d (stderr=%q)", code, stderr.String())
 	}
 	if got := stdout.String(); !strings.HasPrefix(got, "---\nReview-status: Ok\n") || strings.Contains(got, "Security:") {
@@ -200,14 +200,14 @@ func TestRunAppsGetCore_NoSecuritySectionFromAnOlderServer(t *testing.T) {
 	}))
 	defer srv.Close()
 	var stdout, stderr bytes.Buffer
-	if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "myapp", false, false); code != 0 {
+	if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "myapp", scanOutput{}, false); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
 	if strings.Contains(stdout.String(), "Security:") {
 		t.Errorf("a server without the section must not be read as an app with no review:\n%s", stdout.String())
 	}
 	stdout.Reset()
-	if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "myapp", false, true); code != 1 || !strings.Contains(stderr.String(), "without a REVIEW.md") {
+	if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "myapp", scanOutput{}, true); code != 1 || !strings.Contains(stderr.String(), "without a REVIEW.md") {
 		t.Errorf("--review with no body: exit %d, stderr %q", code, stderr.String())
 	}
 }
@@ -236,7 +236,7 @@ func TestRunAppsGetCore_ShowsTheEnvReadView(t *testing.T) {
 	defer srv.Close()
 
 	var stdout, stderr bytes.Buffer
-	if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "shop", false, false); code != 0 {
+	if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "shop", scanOutput{}, false); code != 0 {
 		t.Fatalf("exit %d (stderr=%q)", code, stderr.String())
 	}
 	out := stdout.String()
@@ -257,7 +257,7 @@ func TestRunAppsGetCore_ShowsTheEnvReadView(t *testing.T) {
 
 	envStatus = http.StatusForbidden
 	stdout.Reset()
-	if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "shop", false, false); code != 0 {
+	if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "shop", scanOutput{}, false); code != 0 {
 		t.Fatalf("a viewer still gets the card: exit %d", code)
 	}
 	if !strings.Contains(stdout.String(), "needs a deploy role") {

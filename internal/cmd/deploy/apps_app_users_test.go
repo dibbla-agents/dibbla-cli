@@ -53,7 +53,7 @@ func TestRunAppsGetCore_AppUsers(t *testing.T) {
 			}))
 			defer srv.Close()
 			var stdout, stderr bytes.Buffer
-			if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "myapp", false, false); code != 0 {
+			if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "myapp", scanOutput{}, false); code != 0 {
 				t.Fatalf("exit %d (stderr=%q)", code, stderr.String())
 			}
 			out := stdout.String()

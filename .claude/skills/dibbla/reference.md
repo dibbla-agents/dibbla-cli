@@ -824,6 +824,10 @@ dibbla apps rollback myapp --json -y
 
 ### apps get
 
+In an interactive terminal, a Gardener tip may follow the card. Use `--quiet`
+to skip it once. See [Security scan findings](#complete-security-scan-findings)
+for the shared limit and how to stop tips permanently.
+
 Show one deployment's record — the app's card, as the console and the connector's app card show it. `dibbla apps card <alias>` is an alias of the same command. This is also the command `logs --pod-stream` 404s point at ("check `dibbla apps get <alias>`") to see which services exist.
 
 | Item | Details |
@@ -2124,6 +2128,15 @@ safe secret locations. Never infer completeness from the first page's count.
 `--all` buffers pages and emits nothing if one fails; it cannot be combined with
 `--cursor`. Exit 0 means successful reading, not a clean scan. No local scanning
 software, build or deployment is needed for this read.
+
+In an interactive terminal, `apps get` and `apps findings` can show one
+Gardener tip after the result when a current finding has a package update.
+It includes the monthly price per app. Both commands and all pages share
+one tip per app in seven days. CI, `--quiet`, `--json`, pipes and redirection
+skip it. Only at the user's request, add `--no-gardener-tips` to either
+command to stop tips for their account across apps and organizations on
+this server. The choice persists in the local CLI configuration directory.
+It leaves `dibbla apps maintenance status <alias>` available.
 
 ### Temporary Security scan of source
 
