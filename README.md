@@ -740,6 +740,8 @@ scripts reach users when the `mirror` job (on a release tag) or
 `mirror-redeploy.yml` (on a push to `main` touching them) copies them into the
 `installer-site` app. See CLAUDE.md.
 
+## Security scan
+
 Read all existing Security scan findings with `dibbla apps findings myapp --all --json`.
 
 The Dibbla MCP connector can perform the same temporary source scan,
@@ -754,6 +756,32 @@ For individual pages, use `--limit` and pass `next_cursor` as `--cursor` until
 status/errors and whether the report applies to the running revision; a read
 succeeding does not mean a scan is clean. Changed reports fail with `SCAN_CHANGED`
 (exit 6); discard previous pages and restart. This command never starts scans.
+
+### Gardener tips in the terminal
+
+After `dibbla apps get myapp` or `dibbla apps findings myapp`, you may see a
+single line about Gardener with the monthly price per app. It appears only
+when Gardener is off and the running revision has a package update that
+addresses a finding. The CLI checks the existing Security scan, including any
+nightly rematch, and skips results that are incomplete or at least 48 hours old.
+The tip never starts a scan, asks a question or turns anything on.
+
+- Use `--quiet` to skip tips once and keep the result. JSON, CI, pipes and
+  redirected streams are always quiet. These reads leave the next tip available.
+- Run `dibbla apps findings myapp --no-gardener-tips` (or add the same flag
+  to `apps get`) to stop tips permanently for your account on this computer,
+  across all apps and organizations on that server. You can still ask for
+  `dibbla apps maintenance status myapp`.
+
+Both commands and all pages share a limit of one tip per app in seven days.
+The CLI stores an `off` marker and per-app timestamps under `gardener-tips/`
+in its configuration directory (on Linux, `$XDG_CONFIG_HOME/dibbla` or
+`~/.config/dibbla`, on macOS, `~/Library/Application Support/dibbla`, on
+Windows, `%AppData%\dibbla`). It hashes server and user IDs for the directory
+name and organization ID and app alias for each timestamp. Changing tokens or
+restarting the CLI keeps your choice. Clearing those local settings resets it.
+
+### Temporary source scans
 
 Test submitted source for secrets and vulnerable dependencies without building or deploying:
 

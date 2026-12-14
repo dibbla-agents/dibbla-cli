@@ -42,7 +42,7 @@ func TestFindingsCLIAllPagesAndAtomicFailure(t *testing.T) {
 			}))
 			defer s.Close()
 			var stdout, stderr bytes.Buffer
-			code := runAppsFindingsCore(&stdout, &stderr, s.URL, "token", "alpha", apps.FindingsOptions{Limit: 1, MinSeverity: "high", FixableOnly: true}, true, true)
+			code := runAppsFindingsCore(&stdout, &stderr, s.URL, "token", "alpha", apps.FindingsOptions{Limit: 1, MinSeverity: "high", FixableOnly: true}, scanOutput{json: true}, true)
 			if calls != 2 {
 				t.Fatalf("calls=%d", calls)
 			}
@@ -66,7 +66,7 @@ func TestFindingsCLIStatusAndContinuationInText(t *testing.T) {
 			fmt.Fprintf(w, `{"status":%q,"deployment_id":"dep_1","running":false,"errors":["scan diagnostic"],"findings":[],"total":0,"has_more":false}`, status)
 		}))
 		var out, errout bytes.Buffer
-		code := runAppsFindingsCore(&out, &errout, s.URL, "token", "alpha", apps.FindingsOptions{}, false, false)
+		code := runAppsFindingsCore(&out, &errout, s.URL, "token", "alpha", apps.FindingsOptions{}, scanOutput{}, false)
 		s.Close()
 		if code != 0 || !strings.Contains(out.String(), status) || !strings.Contains(out.String(), "not a complete result") || !strings.Contains(out.String(), "scan diagnostic") {
 			t.Fatalf("%s: %d %s %s", status, code, &out, &errout)
@@ -84,7 +84,7 @@ func TestFindingsCLIExplicitFalseFilterIsNotLost(t *testing.T) {
 	}))
 	defer s.Close()
 	var out, errout bytes.Buffer
-	code := runAppsFindingsCore(&out, &errout, s.URL, "token", "alpha", apps.FindingsOptions{Cursor: "filtered-page", FixableOnlySet: true}, true, false)
+	code := runAppsFindingsCore(&out, &errout, s.URL, "token", "alpha", apps.FindingsOptions{Cursor: "filtered-page", FixableOnlySet: true}, scanOutput{json: true}, false)
 	if code != 5 || out.Len() != 0 {
 		t.Fatalf("wrong refusal: %d %s %s", code, &out, &errout)
 	}

@@ -199,7 +199,7 @@ func TestRunAppsGetCore_ShowsNameAndIcon(t *testing.T) {
 	defer srv.Close()
 
 	var stdout, stderr bytes.Buffer
-	if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "myapp", false, false); code != 0 {
+	if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "myapp", scanOutput{}, false); code != 0 {
 		t.Fatalf("exit %d: %s", code, stderr.String())
 	}
 	out := stdout.String()
@@ -220,7 +220,7 @@ func TestRunAppsGetCore_NoNameNoIcon(t *testing.T) {
 	}))
 	defer srv.Close()
 	var stdout, stderr bytes.Buffer
-	if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "myapp", false, false); code != 0 {
+	if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "myapp", scanOutput{}, false); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
 	if !strings.Contains(stdout.String(), "Name:     - (none; shown by its alias)") || !strings.Contains(stdout.String(), "Icon:     - (none)") {

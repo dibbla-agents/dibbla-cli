@@ -191,7 +191,7 @@ func TestRunAppsGetCore_ShowsTheSignInAppearance(t *testing.T) {
 	}))
 	defer srv.Close()
 	var stdout, stderr bytes.Buffer
-	if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "myapp", false, false); code != 0 {
+	if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "myapp", scanOutput{}, false); code != 0 {
 		t.Fatalf("exit %d: %s", code, stderr.String())
 	}
 	for _, want := range []string{"   Sign-in:\n", "Title:      Acme", "Primary:    #1A73E8 (button text #FFFFFF)", "Buttons:    pill (set in dibbla.yaml)", "Terms:      https://example.com/terms"} {
