@@ -23,27 +23,29 @@ var maintenancePollInterval = time.Second
 var maintenancePollTimeout = 35 * time.Minute
 
 var (
-	maintenanceStatusJSON bool
-	maintenanceChangeJSON bool
-	maintenanceChangeYes  bool
-	maintenanceRunJSON    bool
-	maintenanceRunQuiet   bool
-	maintenanceRunAsync   bool
-	maintenanceRunFollow  bool
-	maintenanceRunMode    string
-	maintenanceCheckRunID string
-	maintenanceRunKey     string
-	maintenanceRunsJSON   bool
-	maintenanceRunsLimit  int
+	maintenanceStatusJSON  bool
+	maintenanceStatusQuiet bool
+	maintenanceChangeJSON  bool
+	maintenanceChangeYes   bool
+	maintenanceRunJSON     bool
+	maintenanceRunQuiet    bool
+	maintenanceRunAsync    bool
+	maintenanceRunFollow   bool
+	maintenanceRunMode     string
+	maintenanceCheckRunID  string
+	maintenanceRunKey      string
+	maintenanceRunsJSON    bool
+	maintenanceRunsLimit   int
 )
 
 var appsMaintenanceCmd = &cobra.Command{
 	Use:   "maintenance",
-	Short: "Operate an app's AI Maintenance",
-	Long: `Inspect, enable, disable and run AI Maintenance for one app.
+	Short: "Manage maintenance for one app",
+	Long: `Inspect maintenance settings and runs for one app. Where Gardener is available,
+an owner or admin confirms activation in Dibbla.
 
 Subcommands:
-  status <alias>   effective settings and latest run
+  status <alias>   effective settings, latest run and Gardener pricing when available
   enable <alias>   opt this app into scheduled maintenance
   disable <alias>  stop new scheduled maintenance runs
   run <alias>      start one run (--async or --follow)
@@ -52,12 +54,19 @@ Subcommands:
 
 var appsMaintenanceStatusCmd = &cobra.Command{
 	Use:   "status <alias>",
-	Short: "Show maintenance settings and the latest run",
-	Args:  cobra.ExactArgs(1),
+	Short: "Show maintenance status, the latest run and Gardener pricing when available",
+	Long: `Read this app's maintenance settings and latest run. Where available, see
+what Gardener does, the price of Maintenance and Support (AI) and where an
+owner or admin can confirm. Checking status never turns the service on.`,
+	Args: cobra.ExactArgs(1),
 	Run: func(_ *cobra.Command, args []string) {
 		cfg := config.Load()
 		requireToken(cfg)
-		os.Exit(runAppsMaintenanceStatusCore(os.Stdout, os.Stderr, cfg.APIURL, cfg.APIToken, args[0], maintenanceStatusJSON))
+		stdout := io.Writer(os.Stdout)
+		if maintenanceStatusQuiet {
+			stdout = io.Discard
+		}
+		os.Exit(runAppsMaintenanceStatusCore(stdout, os.Stderr, cfg.APIURL, cfg.APIToken, args[0], maintenanceStatusJSON))
 	},
 }
 
@@ -119,6 +128,7 @@ var appsMaintenanceRunsCmd = &cobra.Command{
 }
 
 func init() {
+	appsMaintenanceStatusCmd.Flags().BoolVar(&maintenanceStatusQuiet, "quiet", false, "Suppress standard output and use the exit code")
 	appsMaintenanceStatusCmd.Flags().BoolVar(&maintenanceStatusJSON, "json", false, "Print the raw API document")
 	for _, cmd := range []*cobra.Command{appsMaintenanceEnableCmd, appsMaintenanceDisableCmd} {
 		cmd.Flags().BoolVarP(&maintenanceChangeYes, "yes", "y", false, "Confirm non-interactively")
@@ -145,7 +155,7 @@ func runAppsMaintenanceStatusCore(stdout, stderr io.Writer, apiURL, apiToken, al
 	}
 	status, raw, err := apps.GetMaintenanceStatus(apiURL, apiToken, alias)
 	if err != nil {
-		return reportAppError(stderr, "maintenance status", alias, err)
+		return maintenanceStatusError(stdout, stderr, alias, raw, err, jsonOut)
 	}
 	if jsonOut {
 		fmt.Fprintln(stdout, string(raw))
@@ -156,6 +166,9 @@ func runAppsMaintenanceStatusCore(stdout, stderr io.Writer, apiURL, apiToken, al
 		state = "enabled"
 	}
 	fmt.Fprintf(stdout, "%s maintenance %s for %s\n", platform.Icon("🔧", "[MAINT]"), state, alias)
+	if status.Gardener != nil {
+		printGardener(stdout, *status.Gardener, status.Settings.Enabled)
+	}
 	fmt.Fprintf(stdout, "   deployment: %s\n", status.DeploymentID)
 	fmt.Fprintf(stdout, "   model:      %s\n", orDash(status.Settings.Model))
 	fmt.Fprintf(stdout, "   schedule:   %s (%s)\n", orDash(status.Settings.NightlyCron), orDash(status.Settings.Timezone))

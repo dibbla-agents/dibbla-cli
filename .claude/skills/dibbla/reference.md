@@ -835,7 +835,7 @@ Show one deployment's record — the app's card, as the console and the connecto
 | **Usage** | `dibbla apps get <alias>` / `dibbla apps card <alias>` |
 | **Arguments** | `alias` (required) — regex `^[a-z][a-z0-9-]{2,62}[a-z0-9]$`, validated locally (zero requests on failure, exit 5) |
 | **Flags** | `--json` — print the raw API document verbatim. `--review` — print the REVIEW.md the running app was deployed with, and nothing else (exit 1 when there is none) |
-| **Output** | Default: URL, status, deployed/updated times, the commit the app runs (`Commit:`), replicas, size, health, `App users: External · Anyone who signs in` (an app whose settings are none of the five choices shows `App type:` and the older `Login:` line instead; `--json` carries `app_type` and `app_users`), then a **Security** section: `Review:` the guardrails status (OK / warnings / blockers found / none) with **the version it was written for** and when, plus a warning when the running version is newer than the review; `Scan:` the build-time scan's findings (leaked secrets, then critical/high/medium/low) with when the finding set last changed; `Agent:` whether AI Maintenance is on and whether anything has changed since it last looked, its last run, and proposals waiting for a decision. For multi-service apps a per-service breakdown with ready/replica counts and a `stateful` marker. When the app's `main` is ahead of the running commit (a `git push` whose deploy failed or is still building), a `Main: <sha> — NOT running` block follows with the failure (`BUILD_FAILED — …`) and the `dibbla deploy status <id>` to read; the fix is a new commit, never a rewind |
+| **Output** | Default: URL, status, deployed/updated times, the commit the app runs (`Commit:`), replicas, size, health, `App users: External · Anyone who signs in` (an app whose settings are none of the five choices shows `App type:` and the older `Login:` line instead; `--json` carries `app_type` and `app_users`), then a **Security** section: `Review:` the guardrails status (OK / warnings / blockers found / none) with **the version it was written for** and when, plus a warning when the running version is newer than the review; `Scan:` the build-time scan's findings (leaked secrets, then critical/high/medium/low) with when the finding set last changed; `Agent:` whether maintenance is on and whether anything has changed since it last looked, its last run, and proposals waiting for a decision. For multi-service apps a per-service breakdown with ready/replica counts and a `stateful` marker. When the app's `main` is ahead of the running commit (a `git push` whose deploy failed or is still building), a `Main: <sha> — NOT running` block follows with the failure (`BUILD_FAILED — …`) and the `dibbla deploy status <id>` to read; the fix is a new commit, never a rewind |
 | **Errors** | `404` exit 4 with a hint naming the organization, context and server it looked in, and pointing at `dibbla org list`, `--org <id>` and `dibbla context list` (the app may be in another organization or context); `401/403` exit 3 |
 | **Notes** | The Security section is absent on a server that predates it (it is not "no review"). "Nothing has changed since the agent last looked" means neither the running version nor the scan's finding set is newer than the last maintenance run. Findings **per severity and per package** are in `--json` under `security.scan` only as a tally; read the complete list with `dibbla apps findings <alias> --all --json` |
 
@@ -912,8 +912,8 @@ dibbla apps checks run myapp --follow --json | jq -c 'select(.type=="summary")'
 
 ## apps maintenance
 
-Operate an app's AI Maintenance. Alias is always positional. The runtime
-model — two switches, shared token pool, typed outcomes, four-eyes — is
+Read Gardener status and manage maintenance for one app. The alias is
+always positional. The runtime model is
 [platform.md § 8.8](platform.md).
 
 **Exit codes are the product outcome.** `run` exits 0 for
@@ -928,7 +928,10 @@ alias"), 5 validation, 6 conflict, 7 timeout.
 |------|---------|
 | **Usage** | `dibbla apps maintenance status <alias>` |
 | **Flags** | `--json` — print the raw API document (unknown fields preserved) |
-| **Output** | enabled/disabled, deployment id, model, overnight cadence, last run id/status/terminal code |
+| **Quiet mode** | `--quiet` suppresses standard output. Checking status never prompts or makes a purchase. |
+| **Output** | Effective settings and last run. When present, `gardener` explains Maintenance and Support (AI) and gives `status` (off, on or ending), `active_until` for the final paid day, `offer`, `price_line` and `confirm_url` where available. |
+| **Price** | Use the returned monthly price per app including VAT and AI inference. For `included` there is no extra charge. Never guess a missing price or link. |
+| **Confirmation** | An owner or admin confirms in Dibbla. Opening the link or cancelling changes nothing. |
 
 ### apps maintenance enable / disable
 
@@ -937,7 +940,7 @@ alias"), 5 validation, 6 conflict, 7 timeout.
 | **Usage** | `dibbla apps maintenance enable <alias>` / `dibbla apps maintenance disable <alias>` |
 | **Flags** | `-y`, `--yes` — skip confirmation. `--json` — raw acknowledgement |
 | **Requires** | owner/admin. The write carries the server's `app_version` |
-| **Errors** | org off → 404 `MAINTENANCE_AGENT_NOT_FOUND` exit 4. Concurrent edit → 409 exit 6 |
+| **Errors** | Gardener requires personal confirmation in Dibbla. Stop on `CONFIRMATION_REQUIRED`. Maintenance unavailable → 404 `MAINTENANCE_AGENT_NOT_FOUND` exit 4. Concurrent edit → 409 exit 6 |
 | **Non-interactive** | Without a TTY and without `--yes`: exit 5, zero requests |
 
 ### apps maintenance run
@@ -2047,7 +2050,7 @@ Alias: `fn`.
 | Apps | `dibbla apps list` | List deployments |
 | Apps | `dibbla apps update <alias> ...` | Update env, replicas, cpu, memory, port, login guard |
 | Apps | `dibbla apps delete <alias>` | Delete deployment |
-| Apps | `dibbla apps maintenance status\|enable\|run\|runs <alias>` | AI Maintenance |
+| Apps | `dibbla apps maintenance status\|enable\|run\|runs <alias>` | Maintenance and Support (AI) |
 | Apps | `dibbla apps proposals list\|show\|approve\|deny\|retry` | Change queue |
 | Db | `dibbla db list [-q]` | List databases |
 | Db | `dibbla db create [name]` | Create database |

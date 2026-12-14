@@ -410,42 +410,31 @@ backlog to drain.
 
 ---
 
-## 8.8. AI Maintenance — the runtime model
+## 8.8. Maintenance and Support (AI)
 
-An opt-in overnight agent per app. It reads the app's logs, the source that
-shipped, and recent application-check history, then leaves one of three typed
-answers: nothing to report, a recorded finding, or a concrete code **proposal**
-that a *different* human must approve. The agent never writes `main`, never
-approves itself, and never carries a user token.
+Gardener checks an app for security issues and failing checks. Depending on
+the app's Small fixes setting, it can apply tested dependency patches itself.
+It asks before doing anything that costs money or changes how the app works.
 
-Commands: `dibbla apps maintenance status|enable|disable|run|runs` and
-`dibbla apps proposals list|show|approve|deny|retry`. Flag-level detail is in
-[reference.md](reference.md).
+Start with `dibbla apps maintenance status <alias> --json`. A successful read
+can say `off` even before the first app has been turned on.
 
-### Two switches, both off by default
+- Read `gardener.status` for this app. For `ending`, renewal is off and the
+  app stays covered through the Stockholm date of `active_until`.
+- For `offer: available`, quote `price_line` as returned, including VAT, per
+  app per month. AI inference is included. For `included` there is no extra
+  charge. Never estimate a missing price or use another app's currency.
+- For an off or ending app, give the person the returned `confirm_url` if
+  available. Opening it does nothing by itself. An owner or admin confirms
+  in Dibbla. A CLI command, including `enable --yes`, cannot confirm.
+  Stop on `CONFIRMATION_REQUIRED`.
+- With no `gardener` object, report the settings the server returned.
+  Older installations may require organization-wide activation first.
+  `MAINTENANCE_AGENT_NOT_FOUND` (exit 4) concerns maintenance availability.
+  Follow the server's explanation. Never invent a link or price for a
+  missing app, denied request or failed read.
 
-1. **Org capability: the AI Maintenance add-on.** An owner or admin adds it
-   on the console's Plan page (`/org-settings/plan`): 300 kr/month per
-   organization, Business only, all AI inference included — runs never draw
-   from AI credits and there is no own key to bring. When the organization
-   does not have it, every maintenance call is a `404` with
-   `MAINTENANCE_AGENT_NOT_FOUND` (CLI exit 4). That is the add-on, not a
-   missing app — do not send the user to `apps list`; send an owner/admin to
-   the Plan page.
-2. **Per-app enablement.** `dibbla apps maintenance enable <alias>` (owner/admin)
-   turns this app on. Shipping code does not start anything. `disable` stops new
-   runs and keeps history readable.
-
-If a user reports "I asked for a run and nothing happens", check these two
-switches in that order.
-
-### Budget
-
-Maintenance draws from the organization's **shared Application Check token
-pool**. A run that hits the ceiling terminalises as `budget_exhausted`
-(`BUDGET_EXHAUSTED` / `BUDGET_LIMIT_REACHED`) and the CLI exits **0**. That is
-the ceiling working, not an agent failure and not a finding about the app. Do
-not map it to `run_error`.
+See [reference.md](reference.md) for maintenance and proposal commands.
 
 ### Run contract
 

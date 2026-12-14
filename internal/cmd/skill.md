@@ -316,10 +316,10 @@ Inspect and run an app's **application checks** — the assertions in `dibbla-ch
 
 #### `apps maintenance`
 
-Inspect, enable and run an app's **AI Maintenance** — an opt-in overnight look at logs, source and check history. It never deploys on its own. The alias is always positional.
+Gardener checks an app for security issues and failing checks. It can apply small tested fixes and asks before changes that cost money or alter how the app works.
 
--   **`apps maintenance status <alias> [--json]`** — effective settings and the latest run. Without the organization's AI Maintenance add-on (Business, 300 kr/month, added on the console's Plan page, all inference included) this is `404` with `MAINTENANCE_AGENT_NOT_FOUND` (exit **4**), not a missing alias.
--   **`apps maintenance enable|disable <alias> [--yes]`** — per-app switch. Requires owner/admin. Shipping code does not start anything; this command does.
+-   **`apps maintenance status <alias> [--json|--quiet]`** — read the settings and latest run. When `gardener` is present, report Maintenance and Support (AI), its status and any final paid day. Use the returned monthly price per app with VAT and included inference. For `included`, say there is no extra cost. Only share the returned confirmation link with the person. An owner or admin confirms in Dibbla. Never infer a price from a missing quote. Older servers can return `MAINTENANCE_AGENT_NOT_FOUND` (exit **4**).
+-   **`apps maintenance enable|disable <alias> [--yes]`** — requires owner/admin. Neither this command nor `--yes` confirms a Gardener purchase.
 -   **`apps maintenance run <alias> [--async|--follow] [--quiet|--json] [--mode nightly|check-triage] [--check-run <id>] [--idempotency-key <key>]`** — start one run. **Product exits:** `0` found_nothing/proposed/budget_exhausted/skipped/cancelled, `11` finding_recorded. Transport keeps `1/3/4/5/6/7`. `--follow --json` is NDJSON with exactly one terminal `summary`. Reusing `--idempotency-key` replays the original execution.
 -   **`apps maintenance runs <alias> [--limit N] [--json]`** — history, newest first, with summary/fingerprint/proposal when present.
 -   **Example:** `dibbla apps maintenance run myapp --follow --json`
