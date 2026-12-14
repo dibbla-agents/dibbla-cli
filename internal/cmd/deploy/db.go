@@ -22,7 +22,7 @@ import (
 var dbCmd = &cobra.Command{
 	Use:   "db",
 	Short: "Manage Dibbla databases",
-	Long:  `Provides commands to list, create, delete, dump, and restore managed databases.`,
+	Long:  `Provides commands to list, create, delete, dump, restore and share managed databases.`,
 }
 
 var dbListCmd = &cobra.Command{

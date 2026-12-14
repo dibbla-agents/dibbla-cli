@@ -479,6 +479,14 @@ Prints a psql-compatible connection string for connecting to a database via the 
     -   `--quiet`, `-q`: Only print the connection string (no labels or tips; for scripting).
 -   **Example:** **Connect:** `psql "$(dibbla db connect myapp -q)"` — **Export for a local run:** `export DATABASE_URL="$(dibbla db connect myapp -q)"` — **A person at a terminal:** `dibbla db connect myapp` prints the URL with tips.
 
+#### `db share`
+
+Shows or changes a **Shared database**: the database shared read-only with the organization, the same as sharing it from Claude. A share has **Tables** (which tables can be read; a table created later is not shared until you add it), **Users** (Everyone in the organization, or Teams and people — the organization's owners and admins always) and **Instructions** (what the data is, at most 1000 characters). Nobody can change the data through a share. Changing a share is for developers, admins and owners.
+
+-   **Usage:** `dibbla db share <name> [--tables a,b] [--users org|team:<name>|user:<email>]… [--instructions "…"] [--table-description table=text]… [--json]`, or `dibbla db share <name> --off [--yes]`
+-   **Behavior:** Without change flags it shows the share. With them it shares the database, or changes the share; flags left out stay as they are (without `--tables`, the shared tables stay). A new share without `--users` is Everyone in the organization. `--users org` is Everyone in the organization; any `team:`/`user:` makes it Teams and people. `--off` stops sharing (asks first; `--yes` skips) and keeps the tables, their data and the instructions.
+-   **Example:** `dibbla db share shop --tables orders,customers --users team:Sales --instructions "Orders of the web shop, one row per order."`
+
 ### `secrets`
 
 The `secrets` command manages secrets on the Dibbla platform. A secret is write-only: you can list, set, request and delete it, but its value is never read back — the running app gets it in its environment. Secrets have **three** scopes:

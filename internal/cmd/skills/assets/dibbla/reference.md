@@ -1267,6 +1267,16 @@ dibbla logs expense-reporter --service worker -f     # narrow to one service aft
 | **Flags** | `--quiet`, `-q` — print only the connection string (scripting) |
 | **Output** | psql-compatible connection string via the Dibbla database proxy, authenticated with your **personal API token** as the password (for human/CLI use). That token is an account-wide credential: a person may print the URL at their terminal, but an AI agent uses `db connect` only inside `$(...)` — `psql "$(dibbla db connect <name> -q)"`, `export DATABASE_URL_<NAME>="$(dibbla db connect <name> -q)"` — and never prints its output, echoes it or writes it to a file. Deployed apps don't use this — they read the auto-injected `DATABASE_URL_<NAME>` secret. **This is the URL for running an app on your own machine against its Dibbla database:** the injected value is a secret, so `env pull` leaves `DATABASE_URL_<NAME>` empty and points here (see env pull → "Database from your machine"). Host and `sslmode` are derived from `DIBBLA_API_URL`: the `api.` host maps to the matching `db.` host on the same base domain, so `api.dibbla.com` → `db.dibbla.com` (`sslmode=require`). `localhost`/`127.0.0.1` map to `sslmode=disable`. Override any of it with `DIBBLA_DB_HOST`, `DIBBLA_DB_PORT`, `DIBBLA_DB_SSLMODE`. |
 
+### db share
+
+| Item | Details |
+|------|---------|
+| **Usage** | `dibbla db share <name> [--tables a,b] [--users org\|team:<name>\|user:<email>]… [--instructions "…"] [--table-description table=text]… [--json]`; `dibbla db share <name> --off [--yes]` |
+| **Arguments** | `name` (required) — database name |
+| **Flags** | `--tables` — the tables to share (replaces the shared tables). `--users` — who may read: `org` (Everyone in the organization) or `team:<name>` / `user:<email>` (Teams and people); repeat or separate with commas; `org` cannot be mixed with the others. `--instructions` — what the data is, at most 1000 characters (`--instructions ""` clears them). `--table-description table=text` — describe a shared table, at most 1000 characters, repeatable. `--off` — stop sharing; cannot be combined with the change flags. `--yes`, `-y` — skip the `--off` prompt. `--json` — print the server's document. |
+| **Output** | Whether the database is shared; Users (Everyone in the organization, or Teams and people with the teams and people listed — the organization's owners and admins always); Tables, the shared ones marked `[x]`, with their descriptions; Instructions |
+| **Behavior** | A **Shared database** is a database shared read-only with the organization — the same share as in Claude. Without change flags it shows the share. With them it shares the database or changes the share, and what you leave out stays as it is (without `--tables`, the currently shared tables are kept). A new share without `--users` is Everyone in the organization. A table created later is not shared until you add it. Nobody can change data through a share. `--off` takes the readers' access away first and keeps the tables, their data and the instructions. Changing a share is for developers, admins and owners (403, exit 3). A table the database does not have, a description of a table that is not shared, or a person or team the organization does not have is a 400 with the reason (exit 5); a database you cannot see is 404 (exit 4). |
+
 ### TLS for application database clients
 
 The injected `DATABASE_URL_<NAME>` has one of two shapes, depending on the Dibbla instance. **dibbla.com (Dibbla Cloud) uses the second one.**
@@ -2003,31 +2013,6 @@ Alias: `fn`.
 
 ---
 
-## Data sources
-
-An admin exposes a managed data source to agents (Console → MCP, with a min role); the source's search configuration and `filter_schema` decide what a query can search and filter on. These commands call the same endpoints as the `platform_data_sources` tool on the Dibbla MCP connector, so they return the same answers. Alias: `ds`.
-
-### datasource list
-
-| Item | Details |
-|------|---------|
-| **Usage** | `dibbla datasource list` |
-| **Output** | Table: ID, NAME, MIN ROLE, FILTERS, DESCRIPTION (default); YAML/JSON with `-o` adds `capabilities`, `examples` and `search_targets` |
-| **Behavior** | Lists the sources you can query: exposed, switched on, and with a min role your organization role meets. FILTERS is the source's `filter_schema` — the only columns a query can filter on — as `column (type)`; `-` means none. ID is the `source_id` a query takes. |
-
-### datasource query
-
-| Item | Details |
-|------|---------|
-| **Usage** | `dibbla datasource query <id> "<question>" [--filter column=value]… [--top-k N] [--target label] [--min-score 0–1]` |
-| **Arguments** | `id` — a source from `datasource list`; `question` — natural language, at most 1000 characters |
-| **Flags** | `--filter column=value` — equality on a declared column; repeat for the same column to allow any of several values, for different columns to require all. `--top-k` — 1–20, default 10 (20 is the search engine's cap, shared with workflow agents; above it the CLI refuses rather than silently returning 20). `--target` — search one search target only (label or table). `--min-score` — drop hits below this similarity. |
-| **Output** | YAML (default) or JSON with `-o json`: `invocation_id`, `status`, `top_k`, `count`, `truncated`, and `results` (each with `id`, `title`, `metadata` holding the content columns, `_score` and `_table`) |
-| **Behavior** | Semantic search: the question is embedded with the source's own model on the platform. Answers are capped at 16 KiB — long values are shortened, then the last hits dropped; a cut answer has `truncated: true` and a `truncation_note`, which the CLI repeats on stderr. Refusals: unknown / not exposed / switched off are one 404 (exit 4) on purpose; a min role above yours is 403 (exit 3); a filter on an undeclared column is 400 naming the filterable ones; too many queries for the organization is 429. Every query past those checks is recorded as a tool invocation with source `cli` — not a run, and not listed by `functions invocations`, which shows function calls only. |
-
-**Agent guidance:** there is no free SQL here, by design — a source returns only what its search configuration exposes. Run `datasource list` first to see which columns can be filtered on, then query with filters on exactly those.
----
-
 ---
 
 ## Summary table
@@ -2070,6 +2055,7 @@ An admin exposes a managed data source to agents (Console → MCP, with a min ro
 | Db | `dibbla db dump <name> [-o file]` | Download dump |
 | Db | `dibbla db restore <name> -f <file>` | Restore from dump |
 | Db | `dibbla db connect <name> [-q]` | Connection string — its password is your API token; an agent uses it only inside `$(...)` |
+| Db | `dibbla db share <name> [--tables a,b] [--users org\|team:<n>\|user:<email>] [--instructions "…"] [--off]` | Show or change the Shared database (read-only for the organization) |
 | Secrets | `dibbla secrets list [-d alias]` | List global or app secrets |
 | Secrets | `dibbla secrets request <name> [-d alias] [--title …] [--why …]` | A one-time link where the person enters the value in Dibbla Console — when they chose it; `--status <id> --wait` to wait |
 | Secrets | `dibbla secrets set <name> [-d alias]` | Create/update secret — run by the person: paste, one Enter (`--multiline` for several lines); shows a character count, never the value |
@@ -2105,8 +2091,6 @@ An admin exposes a managed data source to agents (Console → MCP, with a min ro
 | Functions | `dibbla functions invocations [filters]` | List calls made to exposed functions |
 | Functions | `dibbla functions invocation <id> [--logs]` | Show one call, optionally with its logs |
 | Functions | `dibbla functions invoke <server> <name> [--input <json> \| -f <file>]` | Call an exposed function directly (source `cli`) |
-| Data sources | `dibbla datasource list` | Data sources you can query, with their filterable columns |
-| Data sources | `dibbla datasource query <id> "<question>" [--filter col=value] [--top-k N]` | Semantic search in an exposed data source (source `cli`) |
 
 ### Complete Security scan findings
 
