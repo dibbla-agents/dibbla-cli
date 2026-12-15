@@ -527,7 +527,7 @@ app.use((req, res, next) => {
 });
 ```
 
-Same pattern in any language — read the headers, hydrate a session/user object. **Never** verify, decode, or trust a JWT from the client; there isn't one in the auth contract for app-side use.
+Same pattern in any language — read the headers, hydrate a session/user object. **Never** verify, decode, or trust a JWT from the client for identity: the headers are the identity, and the `auth_token` cookie is only for calling Dibbla as the user (below).
 
 ### Access policy is proxy-enforced, not app-enforced
 
@@ -548,9 +548,19 @@ GET /_platform/google/<resource>
 
 The proxy forwards these to the platform's Google broker, which retrieves a fresh access token from auth-service and proxies the call. This means **you never see, store, or refresh a Google access token** — refresh is handled transparently. Each call gets a fresh token.
 
+### Calling Dibbla as the signed-in user
+
+Every request from a signed-in user carries an `auth_token` cookie to your server. It is the user's **app session**: made for your app alone, it lasts at most 24 hours and ends when the user signs out of Dibbla. Use it only to call Dibbla as that user, forwarding it as it is (`Authorization: Bearer <auth_token>`):
+
+- the AI gateway (`https://ai.dibbla.com`, with `X-Dibbla-App`), so the call is the user's and is attributed to your app;
+- running a workflow: `POST https://api.dibbla.com/api/wf/execute/<name>/<urlid>`;
+- calling a connector's function.
+
+Anything else refuses it — another app, the Dibbla console and the platform API. Never decode it for identity (that is what the `X-User-*` headers are for), and never log, store or send it anywhere else.
+
 ### Logout
 
-If you need to log the user out, redirect them to `/__auth/logout`. The proxy clears the `auth_token` cookie for your app's domain and redirects back to `/`. The user's broader Dibbla portal session is left intact (logout is scoped to your app). Implementing your own session cookies on top of the proxy auth is unnecessary — the proxy cookie is the auth boundary.
+If you need to log the user out, redirect them to `/__auth/logout`. The proxy ends the user's session in your app and redirects back to `/`. The user stays signed in to Dibbla, and opening the app again signs them in without asking. Signing out of Dibbla ends the user's session in every app: their next page load goes to sign-in, and an API call answers 401. Implementing your own session cookies on top of the proxy auth is unnecessary — the proxy cookie is the auth boundary.
 
 ### Without `--require-login`
 

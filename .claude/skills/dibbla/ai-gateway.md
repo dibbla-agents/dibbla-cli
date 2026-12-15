@@ -26,6 +26,8 @@ Pass the user's **Dibbla API token** the same way you'd pass an OpenAI/Anthropic
 | OpenAI Node/Python/Go | `Authorization: Bearer <key>` | the Dibbla API token |
 | Anthropic Node/Python/Go | `x-api-key: <key>` | the Dibbla API token |
 
+From a login-protected Dibbla app, calling as the signed-in user, the key is the user's app session: the `auth_token` cookie on the request your server received, forwarded as it is (platform.md, Calling Dibbla as the signed-in user). Never decode, log or store it.
+
 Get a token interactively at `https://app.dibbla.com/api-keys`, or in CI via `dibbla login --api-key=<token>`. Don't burn a provider key into the app — the gateway makes that obsolete.
 
 ## The `X-Dibbla-App` header (per-app attribution)
