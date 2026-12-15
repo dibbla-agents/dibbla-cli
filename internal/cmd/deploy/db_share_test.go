@@ -244,7 +244,7 @@ func TestDbShareShow(t *testing.T) {
 		"[x] orders — One row per order",
 		"[x] customers",
 		"[ ] salaries",
-		"A table created later is not shared until you add it",
+		"A table created later is not shared until you add it with --tables; it is shown as new until you add it or keep the share as it is with --keep.",
 		"Instructions:\n  Orders of the web shop.",
 	} {
 		if !strings.Contains(out, want) {
@@ -371,6 +371,125 @@ func TestDbShareErrorsPrintTheServerMessage(t *testing.T) {
 			}
 			if got := strings.Contains(stderr.String(), "dibbla db list"); got != tc.wantHint {
 				t.Errorf("db list hint shown = %v, want %v", got, tc.wantHint)
+			}
+		})
+	}
+}
+
+func newTablesDoc() map[string]any {
+	doc := sharedDoc()
+	doc["users"] = map[string]any{"choice": "everyone_in_the_organization", "people": []any{}, "teams": []any{}}
+	doc["tables"] = []any{
+		map[string]any{"name": "orders", "shared": true, "description": "One row per order",
+			"columns": []any{
+				map[string]any{"name": "id", "type": "integer"},
+				map[string]any{"name": "total", "type": "numeric(10,2)", "description": "SEK incl. VAT"},
+			}},
+		map[string]any{"name": "customers", "shared": true},
+		map[string]any{"name": "refunds", "shared": false, "new": true,
+			"columns": []any{map[string]any{"name": "id", "type": "integer"}}},
+		map[string]any{"name": "sessions", "shared": false, "new": true},
+		map[string]any{"name": "salaries", "shared": false},
+	}
+	doc["new_tables"] = []any{"refunds", "sessions"}
+	return doc
+}
+
+func TestDbShareShowNewTablesAndColumns(t *testing.T) {
+	api := newFakeChecksAPI(t, map[string]http.HandlerFunc{
+		"GET " + sharePath: func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, newTablesDoc()) },
+	})
+	var stdout, stderr bytes.Buffer
+	if code := runDbShareCore(&stdout, &stderr, api.url(), "tok", "shop", shareOptions{}, noConfirm); code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr.String())
+	}
+	out := stdout.String()
+	for _, want := range []string{
+		"Database shop is a Shared database (read-only).\n\n2 new tables, not shared: refunds, sessions\n",
+		"Add them:                    dibbla db share shop --tables orders,customers,refunds,sessions\n",
+		"Or keep the share as it is:  dibbla db share shop --keep\n",
+		"  [x] orders — One row per order\n      id integer · total numeric(10,2) \"SEK incl. VAT\"\n",
+		"  [x] customers\n  [ ] refunds  (new — not shared)\n      id integer\n",
+		"  [ ] sessions  (new — not shared)\n",
+		"  [ ] salaries\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "salaries  (new") {
+		t.Errorf("salaries is not new:\n%s", out)
+	}
+}
+
+func TestDbShareShowWithoutNewTablesHasNoOffer(t *testing.T) {
+	api := newFakeChecksAPI(t, map[string]http.HandlerFunc{
+		"GET " + sharePath: func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, sharedDoc()) },
+	})
+	var stdout, stderr bytes.Buffer
+	runDbShareCore(&stdout, &stderr, api.url(), "tok", "shop", shareOptions{}, noConfirm)
+	if out := stdout.String(); strings.Contains(out, "new table") || strings.Contains(out, "(new") {
+		t.Errorf("no new tables, yet offered:\n%s", out)
+	}
+}
+
+func TestDbShareShowJSONKeepsNewTablesAndColumns(t *testing.T) {
+	api := newFakeChecksAPI(t, map[string]http.HandlerFunc{
+		"GET " + sharePath: func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, newTablesDoc()) },
+	})
+	var stdout, stderr bytes.Buffer
+	if code := runDbShareCore(&stdout, &stderr, api.url(), "tok", "shop", shareOptions{JSON: true}, noConfirm); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	var got db.Share
+	if err := json.Unmarshal(stdout.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(got.NewTables, ",") != "refunds,sessions" || !got.Tables[2].New ||
+		len(got.Tables[0].Columns) != 2 || got.Tables[0].Columns[1].Description != "SEK incl. VAT" {
+		t.Fatalf("new fields lost: %s", stdout.String())
+	}
+}
+
+func TestDbShareKeepSendsTheEmptyChange(t *testing.T) {
+	var body []byte
+	api := newFakeChecksAPI(t, map[string]http.HandlerFunc{
+		"PUT " + sharePath: func(w http.ResponseWriter, r *http.Request) {
+			body, _ = io.ReadAll(r.Body)
+			writeJSON(w, http.StatusOK, sharedDoc())
+		},
+	})
+	var stdout, stderr bytes.Buffer
+	if code := runDbShareCore(&stdout, &stderr, api.url(), "tok", "shop", shareOptions{Keep: true}, noConfirm); code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr.String())
+	}
+	if strings.TrimSpace(string(body)) != "{}" {
+		t.Errorf("PUT body = %s, want {}", body)
+	}
+	if api.hit("GET "+sharePath) != 0 {
+		t.Error("--keep needs no read of the share")
+	}
+	out := stdout.String()
+	if !strings.Contains(out, "Share kept as it is.") || !strings.Contains(out, "not offered again") ||
+		!strings.Contains(out, "Database shop is a Shared database") {
+		t.Errorf("output:\n%s", out)
+	}
+}
+
+func TestDbShareKeepRefusesOtherFlags(t *testing.T) {
+	for name, o := range map[string]shareOptions{
+		"with off":    {Keep: true, Off: true, Yes: true},
+		"with tables": {Keep: true, Tables: []string{"orders"}, TablesSet: true},
+		"with users":  {Keep: true, Users: []string{"org"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			api := newFakeChecksAPI(t, map[string]http.HandlerFunc{})
+			var stdout, stderr bytes.Buffer
+			if code := runDbShareCore(&stdout, &stderr, api.url(), "tok", "shop", o, noConfirm); code != 5 {
+				t.Errorf("exit %d, want 5", code)
+			}
+			if !strings.Contains(stderr.String(), "--keep") || api.total() != 0 {
+				t.Errorf("stderr %q, requests %d", stderr.String(), api.total())
 			}
 		})
 	}

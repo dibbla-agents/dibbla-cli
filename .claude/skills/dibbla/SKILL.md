@@ -125,7 +125,7 @@ in by another door. Every example in this skill follows them.
 
 ## The organization's data: shared databases first
 
-Two rules, both without being asked.
+Three rules, all without being asked.
 
 - **A question about the organization's own data goes to its Shared databases
   first.** "How many feedback tickets came in last week?", "top issues by
@@ -145,7 +145,17 @@ Two rules, both without being asked.
   (propose the tables that hold what the app is about; leave out tables of
   passwords, sessions or tokens and say so). No → do not ask again for that
   app. Never offer it for a database that existed before this conversation,
-  or one `dibbla db share <name>` already shows as shared.
+  or one `dibbla db share <name>` already shows as shared. Before any share
+  or added tables, draft the Instructions and one line per shared table on
+  what one row is (from the columns `db share` lists, a few rows and the
+  app's code); show the whole proposal in one message — Tables, Users, the
+  texts, the tables left out — and run `db share` only after a yes.
+- **Offer a shared database's new tables, once.** After a deploy of an app
+  whose database is shared, run `dibbla db share <name>`. If it names new
+  tables, ask once *"refunds and sessions are new and not shared — add
+  them?"*, leaving out tables that look sensitive and saying which. Yes →
+  `--tables` with the whole list; no → `--keep`, so they are not offered
+  again.
 
 ## Prerequisites
 
@@ -191,7 +201,7 @@ The shell installer drops the binary into `~/.local/bin` and adjusts `PATH` if n
 | Maintenance | `apps maintenance status <alias> [--json\|--quiet]`, `apps maintenance enable\|disable <alias> [--yes]`, `apps maintenance run <alias> [--async\|--follow] [--quiet\|--json] [--mode nightly\|check-triage] [--check-run <id>] [--idempotency-key <key>]`, `apps maintenance runs <alias> [--limit N] [--json]` — overnight agent that reads logs, source and check history. Read Gardener status, price and the personal confirmation link when available. `MAINTENANCE_AGENT_NOT_FOUND` keeps exit 4. `run` product exits: 0 found_nothing/proposed/budget_exhausted/skipped/cancelled, 11 finding_recorded (transport 1/3/4/5/6/7). `--follow --json` is NDJSON with exactly one terminal `summary`. Reusing `--idempotency-key` replays the same execution |
 | Proposals  | `apps proposals list <alias> [--pending] [--json\|--quiet]`, `apps proposals show <alias> <proposal-id> [--diff] [--json\|--quiet]`, `apps proposals approve\|deny\|retry <alias> <proposal-id> [--yes]` — For Gardener, give the person the review link. Only ordinary proposals accept `--yes`. Eligibility is the API `decision` object; the CLI never computes who may approve. Four-eyes: the maintenance author cannot approve its own proposal. `--diff --json` is one `type: proposal_review` document with unmodified `proposal` and `diff` API objects |
 | Logs       | `logs <app>` (last 15m, **merged across all services in the deployment** by default), `logs <app> --since 24h`, `logs <app> -f` (follow), `logs <app> -n 200` (tail), `logs <app> --grep <regex>`, `logs <app> --json` — runtime logs from Loki; **omit `--service` for accumulated deployment-wide logs**, add `logs <app> --service <name>` to filter to one service; `logs <app> --service <name> --pod-stream` streams pod logs via the K8s API when Loki isn't available |
-| Db         | `db list`, `db create`, `db delete`, `db dump`, `db restore`, `db connect`; `db share <name>` — show or change the Shared database (read-only for the organization): `--tables a,b`, `--users org\|team:<name>\|user:<email>`, `--instructions "…"`, `--off [--yes]` |
+| Db         | `db list`, `db create`, `db delete`, `db dump`, `db restore`, `db connect`; `db share <name>` — show or change the Shared database (read-only for the organization): `--tables a,b`, `--users org\|team:<name>\|user:<email>`, `--instructions "…"`, `--keep` (new tables stay unshared, not offered again), `--off [--yes]` |
 | Storage    | `storage list`, `storage create [--size 5Gi] [--deployment <alias>]`, `storage delete [--force]`, `storage rotate [--no-restart]`, `storage info` (alias `buckets`) — managed S3 buckets with bucket-scoped credentials injected as `STORAGE_<NAME>_*` secrets. `storage credentials <name> [-q]` — a one-hour key of the person's own for that one bucket, as export lines for aws/mc/rclone; never the app's key. An agent runs it only as `eval "$(dibbla storage credentials <name> -q)"` |
 | Domains    | `domains add <alias> <hostname>`, `domains list <alias>`, `domains verify <alias> <hostname>`, `domains remove <alias> <hostname> [--yes]` — bring your own domain (`www.example.com`) to a deployed app. `add` prints the one CNAME to create (`Host www → Target cname.dibbla.com`) and the bare-domain advice; `verify` reads the live edge status (waiting for DNS / issuing certificate / active / disconnected / error with reason); `remove` parks the hostname (visitors see Dibbla's "not connected" page while the CNAME still points here; `add` reconnects at once). See **Custom domains** below |
 | Customer users | `customer-users list [--app <alias>]`, `customer-users invite <email> --app <alias>`, `customer-users grant\|revoke <email> --app <alias>`, `customer-users remove <email> [--yes]`, `apps sign-up <alias> [on\|off]` — the people you let into your apps without making them members, and Let people sign up per app. See **Customer users** below |
