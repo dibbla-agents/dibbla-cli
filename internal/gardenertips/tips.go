@@ -111,35 +111,63 @@ func Disable(server, token string) bool {
 	return ok && p.disable() == nil
 }
 
-// AfterCard checks the summary first. A tally alone cannot show whether
+type notice struct {
+	profile      profile
+	alias, price string
+}
+
+func (n notice) print(w io.Writer) {
+	if n.price != "" && n.profile.claim(n.alias, time.Now()) {
+		fmt.Fprintf(w, "Gardener can suggest a package update (%s). Stop tips with --no-gardener-tips.\n", n.price)
+	}
+}
+
+// Pending overlaps optional reads with the card's profile, history and
+// environment requests. Only Print can spend the weekly notice.
+type Pending <-chan notice
+
+func (p Pending) Print(w io.Writer) {
+	if p != nil {
+		(<-p).print(w)
+	}
+}
+
+// PrepareCard checks the summary first. A tally alone cannot show whether
 // a package update exists, so verify it against the same running scan.
-func AfterCard(w io.Writer, server, token, alias string, dep *apps.Deployment) {
+func PrepareCard(server, token, alias string, dep *apps.Deployment) Pending {
 	if dep.Alias != alias || dep.Status != apps.DeploymentStatusRunning ||
 		dep.Security == nil || dep.Security.Scan == nil ||
 		(dep.Security.Maintenance != nil && dep.Security.Maintenance.Enabled) {
-		return
+		return nil
 	}
 	scan := dep.Security.Scan
 	if scan.DeploymentID == "" || scan.Vulnerabilities.Total <= 0 ||
 		!current(scan.Status, scan.CompletedAt, scan.Errors, time.Now()) {
-		return
+		return nil
 	}
-	client{server, token}.show(w, alias, scan)
+	ready := make(chan notice, 1)
+	go func() {
+		defer close(ready)
+		ready <- (client{server, token}).lookup(alias, scan)
+	}()
+	return ready
 }
 
 // AfterFindings considers only the page (or --all result) just printed.
 func AfterFindings(w io.Writer, server, token, alias string, page *apps.SecurityFindingsView) {
 	if relevant(alias, page, time.Now()) {
-		client{server, token}.show(w, alias, nil)
+		client{server, token}.lookup(alias, nil).print(w)
 	}
 }
 
-func (c client) show(w io.Writer, alias string, scan *apps.SecurityScan) {
-	ctx, cancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
+func (c client) lookup(alias string, scan *apps.SecurityScan) notice {
+	// A valid live price can take 750 ms. Bound the whole lookup, including
+	// identity and scan verification, and never retry on failure.
+	ctx, cancel := context.WithTimeout(context.Background(), 900*time.Millisecond)
 	defer cancel()
 	p, ok := c.profile(ctx)
 	if !ok || !p.due(alias, time.Now()) {
-		return
+		return notice{}
 	}
 	base := "/api/deploy/deployments/" + alias
 	if scan != nil {
@@ -147,14 +175,12 @@ func (c client) show(w io.Writer, alias string, scan *apps.SecurityScan) {
 		if !c.read(ctx, http.MethodGet, base+"/security-scan/findings?kind=vulnerability&fixable_only=true&limit=50", &page) ||
 			!relevant(alias, &page, time.Now()) || page.DeploymentID != scan.DeploymentID ||
 			!page.CompletedAt.Equal(*scan.CompletedAt) {
-			return
+			return notice{}
 		}
 	}
 	var status statusView
-	if !c.read(ctx, http.MethodGet, base+"/maintenance-agent", &status) {
-		return
+	if !c.read(ctx, http.MethodGet, base+"/maintenance-agent", &status) || ctx.Err() != nil {
+		return notice{}
 	}
-	if price := status.price(alias); price != "" && ctx.Err() == nil && p.claim(alias, time.Now()) {
-		fmt.Fprintf(w, "Gardener can suggest a package update (%s). Stop tips with --no-gardener-tips.\n", price)
-	}
+	return notice{profile: p, alias: alias, price: status.price(alias)}
 }
