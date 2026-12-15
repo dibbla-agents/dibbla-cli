@@ -26,10 +26,21 @@ const (
 // description, in characters.
 const ShareTextMax = 1000
 
-// ShareTable is one table of the database and whether it is shared.
+// ShareTable is one table of the database and whether it is shared. New is
+// a table created since the share last changed that is not shared; Columns
+// are its columns (never rows).
 type ShareTable struct {
+	Name        string        `json:"name"`
+	Shared      bool          `json:"shared"`
+	New         bool          `json:"new,omitempty"`
+	Description string        `json:"description,omitempty"`
+	Columns     []ShareColumn `json:"columns,omitempty"`
+}
+
+// ShareColumn is one column of a table: its name, type and description.
+type ShareColumn struct {
 	Name        string `json:"name"`
-	Shared      bool   `json:"shared"`
+	Type        string `json:"type"`
 	Description string `json:"description,omitempty"`
 }
 
@@ -58,6 +69,10 @@ type Share struct {
 	Tables       []ShareTable    `json:"tables"`
 	Instructions string          `json:"instructions,omitempty"`
 	Users        *ShareUsersView `json:"users,omitempty"`
+	// NewTables names the tables created since the share last changed that
+	// are not shared. Any change of the share — or keeping it as it is —
+	// records them as seen; they are not offered again.
+	NewTables []string `json:"new_tables,omitempty"`
 }
 
 // SharedTables is the names of the tables that are shared, in server order.
@@ -79,9 +94,10 @@ type ShareUsers struct {
 }
 
 // ShareRequest is the PUT body. The server refuses unknown fields; what is
-// left out (nil) stays as it is.
+// left out (nil) stays as it is. The empty request {} keeps the share as it
+// is and records the new tables as seen.
 type ShareRequest struct {
-	Tables            []string          `json:"tables"`
+	Tables            []string          `json:"tables,omitempty"`
 	Instructions      *string           `json:"instructions,omitempty"`
 	TableDescriptions map[string]string `json:"table_descriptions,omitempty"`
 	Users             *ShareUsers       `json:"users,omitempty"`

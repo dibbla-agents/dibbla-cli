@@ -32,6 +32,10 @@ Without flags, shows the share. With --tables, --users, --instructions or
 --table-description, shares the database or changes its share; what you leave
 out stays as it is. --off stops sharing.
 
+Each table is listed with its columns and their types (never rows). A table
+created since the share last changed is marked new: add it with --tables, or
+keep the share as it is with --keep so it is not offered again.
+
 Users:
   org             Everyone in the organization (the default for a new share)
   team:<name>     a team      } Teams and people: only the teams and people
@@ -41,7 +45,9 @@ admins can always read a Shared database.
 
 Rules:
   - Read-only: nobody can change the data through the share.
-  - A table created later is not shared until you add it with --tables.
+  - Nothing is shared automatically: a table created later is not shared
+    until you add it with --tables. It is shown as new until you add it or
+    keep the share as it is with --keep.
   - Instructions and each table description are at most 1000 characters.
   - Only the organization's developers, admins and owners can change a share.
   - --off keeps the tables, their data and the instructions.
@@ -52,6 +58,7 @@ Examples:
   dibbla db share shop --users team:Sales --users user:ana@example.com
   dibbla db share shop --users org
   dibbla db share shop --table-description "orders=One row per order"
+  dibbla db share shop --keep
   dibbla db share shop --off --yes`,
 	Args: cobra.ExactArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
@@ -63,6 +70,7 @@ Examples:
 			InstructionsSet:   cmd.Flags().Changed("instructions"),
 			TableDescriptions: dbShareTableDescriptions,
 			Off:               dbShareOff,
+			Keep:              dbShareKeep,
 			Yes:               dbShareYes,
 			JSON:              dbShareJSON,
 		}
@@ -78,6 +86,7 @@ var (
 	dbShareInstructions      string
 	dbShareTableDescriptions []string
 	dbShareOff               bool
+	dbShareKeep              bool
 	dbShareYes               bool
 	dbShareJSON              bool
 )
@@ -90,6 +99,7 @@ func init() {
 	f.StringVar(&dbShareInstructions, "instructions", "", "What the data is, for the people and assistants who read it (max 1000 characters)")
 	f.StringArrayVar(&dbShareTableDescriptions, "table-description", nil, "Describe a shared table: table=text (repeatable)")
 	f.BoolVar(&dbShareOff, "off", false, "Stop sharing the database")
+	f.BoolVar(&dbShareKeep, "keep", false, "Keep the share as it is: new tables stay unshared and are not offered again")
 	f.BoolVarP(&dbShareYes, "yes", "y", false, "Skip confirmation prompt (with --off)")
 	f.BoolVar(&dbShareJSON, "json", false, "Print the server's document instead of text")
 }
@@ -104,6 +114,7 @@ type shareOptions struct {
 	InstructionsSet   bool
 	TableDescriptions []string
 	Off               bool
+	Keep              bool
 	Yes               bool
 	JSON              bool
 }
@@ -233,7 +244,26 @@ func runDbShareCore(stdout, stderr io.Writer, apiURL, token, name string, o shar
 		return 5
 	}
 
+	if o.Keep && (o.Off || o.changes()) {
+		fmt.Fprintf(stderr, "%s --keep keeps the share as it is; it cannot be combined with --off, --tables, --users, --instructions or --table-description (any change also stops offering the new tables).\n", platform.Icon("❌", "[X]"))
+		return 5
+	}
+
 	switch {
+	case o.Keep:
+		// The empty change: every save of the share records the tables that
+		// exist now as seen, so the new ones are not offered again.
+		share, raw, err := db.PutShare(apiURL, token, name, db.ShareRequest{})
+		if err != nil {
+			return reportShareError(stderr, "keep the share of", name, err)
+		}
+		if o.JSON {
+			return writeShareJSON(stdout, raw)
+		}
+		fmt.Fprintf(stdout, "%s Share kept as it is. The new tables stay unshared and are not offered again; add one any time with --tables.\n\n", platform.Icon("✅", "[OK]"))
+		printShare(stdout, share)
+		return 0
+
 	case o.Off:
 		if !o.Yes {
 			ok, err := confirm(fmt.Sprintf("Stop sharing database '%s'? Its Users can no longer read it; the tables, their data and the instructions stay.", name))
@@ -327,8 +357,66 @@ func usersLabel(choice string) string {
 	return choice
 }
 
+// newTables is the tables created since the share last changed that are not
+// shared: new_tables, or the tables marked new when the list is absent.
+func newTables(s *db.Share) []string {
+	if len(s.NewTables) > 0 {
+		return s.NewTables
+	}
+	var out []string
+	for _, t := range s.Tables {
+		if t.New && !t.Shared {
+			out = append(out, t.Name)
+		}
+	}
+	return out
+}
+
+// printNewTables is the line at the top that offers the new tables: add them
+// (the whole list, since --tables replaces it) or keep the share as it is.
+func printNewTables(w io.Writer, s *db.Share) {
+	fresh := newTables(s)
+	if len(fresh) == 0 {
+		return
+	}
+	noun := "tables"
+	if len(fresh) == 1 {
+		noun = "table"
+	}
+	fmt.Fprintf(w, "%d new %s, not shared: %s\n", len(fresh), noun, strings.Join(fresh, ", "))
+	all := append(s.SharedTables(), fresh...)
+	fmt.Fprintf(w, "  Add them:                    dibbla db share %s --tables %s\n", s.Database, strings.Join(all, ","))
+	fmt.Fprintf(w, "  Or keep the share as it is:  dibbla db share %s --keep\n\n", s.Database)
+}
+
+// printTable is one table: its name, description, a new mark, and its
+// columns on one line underneath.
+func printTable(w io.Writer, prefix string, t db.ShareTable) {
+	line := "  " + prefix + t.Name
+	if t.Description != "" {
+		line += " — " + t.Description
+	}
+	if t.New && !t.Shared {
+		line += "  (new — not shared)"
+	}
+	fmt.Fprintln(w, line)
+	if len(t.Columns) == 0 {
+		return
+	}
+	cols := make([]string, 0, len(t.Columns))
+	for _, c := range t.Columns {
+		col := c.Name + " " + c.Type
+		if c.Description != "" {
+			col += fmt.Sprintf(" %q", c.Description)
+		}
+		cols = append(cols, col)
+	}
+	indent := strings.Repeat(" ", 2+len(prefix))
+	fmt.Fprintf(w, "%s%s\n", indent, strings.Join(cols, " · "))
+}
+
 // printShare shows a share in the order the console does: whether it is
-// shared, Users, Tables, Instructions.
+// shared, Users, Tables, Instructions — after the new tables, if any.
 func printShare(w io.Writer, s *db.Share) {
 	if !s.Shared {
 		fmt.Fprintf(w, "Database %s is not shared: only its app and the organization's developers can see it.\n", s.Database)
@@ -336,7 +424,7 @@ func printShare(w io.Writer, s *db.Share) {
 			fmt.Fprintln(w)
 			fmt.Fprintln(w, "Tables:")
 			for _, t := range s.Tables {
-				fmt.Fprintf(w, "  %s\n", t.Name)
+				printTable(w, "", t)
 			}
 		}
 		if s.Instructions != "" {
@@ -350,6 +438,7 @@ func printShare(w io.Writer, s *db.Share) {
 	}
 
 	fmt.Fprintf(w, "Database %s is a Shared database (read-only).\n\n", s.Database)
+	printNewTables(w, s)
 
 	fmt.Fprintln(w, "Users:")
 	if s.Users == nil {
@@ -381,13 +470,9 @@ func printShare(w io.Writer, s *db.Share) {
 		if t.Shared {
 			mark = "[x]"
 		}
-		if t.Description != "" {
-			fmt.Fprintf(w, "  %s %s — %s\n", mark, t.Name, t.Description)
-		} else {
-			fmt.Fprintf(w, "  %s %s\n", mark, t.Name)
-		}
+		printTable(w, mark+" ", t)
 	}
-	fmt.Fprintln(w, "  A table created later is not shared until you add it with --tables.")
+	fmt.Fprintln(w, "  A table created later is not shared until you add it with --tables; it is shown as new until you add it or keep the share as it is with --keep.")
 
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Instructions:")
