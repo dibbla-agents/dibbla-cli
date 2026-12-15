@@ -146,6 +146,7 @@ Size `cpu` and `memory` on what the service actually uses: `dibbla apps top <ali
 | `command` | list-of-strings | no | no | image default | Overrides the container `CMD` |
 | `entrypoint` | list-of-strings | no | no | image default | Overrides the container `ENTRYPOINT` |
 | `volumes` | list of `{path, size, access?}` | no | no | empty | Per-service PVCs; see § 10 |
+| `writable_paths` | list-of-strings | no | no | empty | Absolute paths the service may write to when it runs on a read-only filesystem; each is an empty directory, cleared on restart (not storage — use `volumes`). Jobs take it too. See [platform.md § 4](platform.md) |
 | `stateful` | bool | no | no | `false` | Render as StatefulSet + headless Service; requires at least one volume. See § 10.5 |
 | `routes` | list of `{type, port, tls?, hostname?}` | no | no | empty | Externally-routable endpoints. `type: tcp` exposes raw TCP with TLS at the edge; `type: https`/`http` produces a standard Ingress. See § 10.5 |
 | `profiles` | list-of-strings | no | no | empty | Activation gates; see § 7 |

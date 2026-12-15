@@ -57,7 +57,7 @@ A `Dockerfile` at the deploy root is **required**. The platform does not run bui
 - **Multi-stage builds** keep runtime image size and attack surface small. Build in one stage, copy artifacts into a minimal runtime stage (`node:20-alpine`, `python:3.12-slim`, `gcr.io/distroless/*`, `golang:*` → `gcr.io/distroless/static`).
 - **Port matching is mandatory.** Whatever port you `EXPOSE` and listen on inside the container must match the value passed to `dibbla deploy --port <N>`. If you skip `--port`, the platform's default (`80`) is used. So a Node app that `EXPOSE`s `3000` must deploy with `--port 3000` — otherwise traffic is routed to a port nothing is bound to and the public URL hangs or 502s.
 - **Listen on `0.0.0.0`, not `127.0.0.1`.** The container's loopback is unreachable from the routing layer; binding to localhost makes the app appear dead.
-- **Run as non-root.** The platform does **not** force a non-root user — a Dockerfile that ends up as `root` runs as root. Add `RUN useradd -m app && USER app` (or equivalent in your base image) in the runtime stage.
+- **Run as non-root, and work as any unprivileged user.** Add `RUN useradd -m app && USER app` (or equivalent in your base image) in the runtime stage. An install may also run every container as a fixed unprivileged user on a read-only filesystem, ignoring the image's `USER` (§4), so do everything that needs root in the Dockerfile: no `sudo`, `su`, `gosu` or `su-exec` at start, no package installs, no `chown` or `chmod`. Files the app reads must be readable by any user.
 - **`HEALTHCHECK` is optional but useful.** The platform performs its own post-deploy health check; an in-Dockerfile `HEALTHCHECK` improves debuggability when the platform reports unhealthy.
 - **Do not bake secrets in.** `ARG` values and bake-time `ENV` lines land in the image and registry. Use runtime secret injection (§5) instead.
 
@@ -69,6 +69,16 @@ A `Dockerfile` at the deploy root is **required**. The platform does not run bui
 - **Single ingress port.** Only the port matched to `--port` (or `80` by default) is reachable from the public URL. Side-channel ports, sidecar listeners, and direct container-to-container networking are not exposed.
 - **Plain HTTP inside the container.** TLS is terminated by the platform's routing layer; do **not** run your own TLS in the container — it'll only see plain HTTP from the proxy.
 - **PID 1.** Whatever your `CMD`/`ENTRYPOINT` runs is PID 1 — forward signals correctly, or use a small init shim (`tini`, `dumb-init`) if you spawn children.
+- **Write only where you may.** Write the app so it runs on a read-only filesystem. An install may run it that way, and then it can write only to `/tmp`, its volumes, and the paths its `dibbla.yaml` service lists under `writable_paths` (each starts empty and is cleared on restart). Never write into the app's own directory: not uploads, not a SQLite file next to the code, and not a framework cache such as `.next/cache`. An nginx image needs `writable_paths: [/var/cache/nginx, /run]`.
+- **No Linux capabilities.** Port 80 still works. Ping, raw sockets, mounts and VPNs do not, and headless Chrome needs `--no-sandbox`.
+- **How a violation shows.** The deploy succeeds; the app then exits, with the reason in `dibbla logs <alias>`:
+
+  | In the logs | Cause | Fix |
+  |---|---|---|
+  | `read-only file system` (`EROFS`) | it writes outside `/tmp`, its volumes and `writable_paths` | add the directory to `writable_paths`, or write under `/tmp` |
+  | `permission denied` on a file from the image | the file is readable by root only | make it world-readable in the Dockerfile |
+  | `su`, `gosu` or `su-exec` fails | the entrypoint expects to start as root | use an image built to start as a non-root user |
+  | `Operation not permitted` when the entrypoint starts the program | the program's binary carries file capabilities (seen with `bun`) | remove them in the Dockerfile (`setcap -r` on the binary), or use an image without them |
 
 ---
 
