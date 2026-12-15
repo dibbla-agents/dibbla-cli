@@ -513,8 +513,9 @@ The proxy strips any inbound `X-User-*` / `X-Session-Id` headers from the client
 | `X-User-ID` | Stable unique user identifier — use this as the primary key in your DB |
 | `X-User-Email` | User's email address |
 | `X-User-Name` | Display name |
-| `X-User-Org` | Organisation ID the user is acting as |
-| `X-User-Org-Role` | Role within that org: `owner`, `admin`, `developer`, `viewer` (or `workload` for a pod identity). There is no `member` role. |
+| `X-User-Kind` | `member` (a member of the app's organisation) or `customer` (one of its customer users: may open the app without being a member — invited, signed up themselves, allowed email domain). See below. |
+| `X-User-Org` | The app's organisation ID — for customer users too, never their own |
+| `X-User-Org-Role` | A member's role in that org: `owner`, `admin`, `developer`, `viewer` (or `workload` for a pod identity). There is no `member` role (`member` is a kind, above). Absent for customer users. |
 | `X-User-Org-Slug` | Organisation slug (URL-safe) |
 | `X-User-GlobalAdmin` | `true` if the user is a Dibbla global admin (otherwise absent) |
 | `X-Session-Id` | JWT `jti` for browser sessions; empty for API-token requests |
@@ -529,10 +530,27 @@ app.use((req, res, next) => {
     name:  req.header('x-user-name'),
     org:   req.header('x-user-org'),
     role:  req.header('x-user-org-role'),
+    kind:  req.header('x-user-kind'),   // 'member' | 'customer'
   } : null;
   next();
 });
 ```
+
+### Staff or customer: `X-User-Kind`
+
+When an app serves both the organisation's own staff and the customers it was built for, branch on `X-User-Kind` — never on the email domain or on whether `X-User-Org-Role` happens to be set:
+
+```js
+// staff-only back office; customers see only their own records
+app.use('/admin', (req, res, next) =>
+  req.header('x-user-kind') === 'member' ? next() : res.status(403).send('Staff only'));
+
+const orders = req.header('x-user-kind') === 'member'
+  ? await db.orders.all()
+  : await db.orders.where({ customerId: req.header('x-user-id') });
+```
+
+Dibbla support staff arrive as `member` with `X-User-GlobalAdmin: true`. Application checks arrive as `X-User-Kind: application-check`.
 
 Same pattern in any language — read the headers, hydrate a session/user object. **Never** verify, decode, or trust a JWT from the client; there isn't one in the auth contract for app-side use.
 
