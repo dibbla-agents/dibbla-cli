@@ -971,14 +971,26 @@ dibbla apps maintenance run myapp --async --idempotency-key nightly-2026-09-01
 
 Review and decide deployment proposals. Approval eligibility is **never**
 derived by the CLI: `show` renders the API `decision` object;
-approve/deny/retry post to the server-owned endpoint.
+approve/deny/retry use the server's decision rules.
+
+**Gardener.** List pending changes, then use `show --diff` to explain the
+specific change, impact and any stated cost. Give the person the review link
+from the result. Only an eligible owner or admin other than the author can
+decide. Never run approval, denial or retry on their behalf. Opening the
+link records nothing. Read the proposal again before reporting a decision.
+A queued change is approved and still awaits deployment.
+
+A person using their own interactive terminal can run approve or deny,
+review the full comparison and type the action and proposal ID. Enter
+cancels. CI, piped input, `--yes`, `--quiet` and `--json` cannot confirm a
+Gardener proposal (exit 5). If the comparison is incomplete, use Dibbla.
 
 ### apps proposals list
 
 | Item | Details |
 |------|---------|
 | **Usage** | `dibbla apps proposals list <alias>` |
-| **Flags** | `--json` — raw API document |
+| **Flags** | `--pending` selects ready proposals. `--json` returns the document. `--quiet` prints only IDs. |
 | **Notes** | Empty queue is exit 0 |
 
 ### apps proposals show
@@ -986,7 +998,7 @@ approve/deny/retry post to the server-owned endpoint.
 | Item | Details |
 |------|---------|
 | **Usage** | `dibbla apps proposals show <alias> <proposal-id>` |
-| **Flags** | `--diff` — include the exact server-generated diff and evidence. `--json` |
+| **Flags** | `--diff` — include the exact server-generated diff and evidence. `--json` or `--quiet` for the ID alone |
 | **JSON** | `--json` alone: proposal API document. `--diff --json`: `{"schema_version":1,"type":"proposal_review","proposal":{…},"diff":{…}}` with unmodified API objects |
 | **Validation** | proposal id must match `pr_[a-zA-Z0-9_-]{1,128}` (exit 5, zero requests) |
 
@@ -997,7 +1009,7 @@ approve/deny/retry post to the server-owned endpoint.
 | **Usage** | `dibbla apps proposals approve\|deny\|retry <alias> <proposal-id>` |
 | **Flags** | `-y`, `--yes`. `--json` — proposal document after the decision |
 | **Errors** | typed conflict e.g. `PROPOSAL_NOT_READY` → exit 6. Author approving own maintenance proposal is refused by the server |
-| **Non-interactive** | Without a TTY and without `--yes`: exit 5, zero requests |
+| **Non-interactive** | Without a TTY and without `--yes`: exit 5, no decision |
 
 ---
 

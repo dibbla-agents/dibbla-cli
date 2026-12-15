@@ -602,10 +602,8 @@ dibbla apps maintenance run myapp --follow --json \
 dibbla apps maintenance run myapp --async --idempotency-key nightly-2026-09-01
 dibbla apps maintenance runs myapp --limit 10 --json
 
-dibbla apps proposals list myapp --json
+dibbla apps proposals list myapp --pending --json
 dibbla apps proposals show myapp pr_0123456789abcdef0123 --diff --json
-dibbla apps proposals approve myapp pr_0123456789abcdef0123 --yes
-dibbla apps proposals deny myapp pr_0123456789abcdef0123 --yes
 ```
 
 When Gardener is off, show the app's returned price or say it is included,
@@ -616,7 +614,7 @@ means maintenance is unavailable. Check the returned reason.
 Reusing `--idempotency-key` follows the
 original execution; it does not start a second run. The CLI never computes who
 may approve: `show` prints the server `decision` object, and the author of a
-maintenance proposal cannot approve it.
+maintenance proposal cannot approve it. For Gardener, give the person the review link and read the status again after their decision.
 
 ### Tail logs for the whole deployment (all services merged)
 

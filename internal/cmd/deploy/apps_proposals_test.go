@@ -102,8 +102,13 @@ func TestRunAppsProposalsShowRendersServerDecision(t *testing.T) {
 	}
 }
 
-func TestRunAppsProposalActionPostsDirectlyWithoutClientApprovalState(t *testing.T) {
+func TestRunAppsProposalActionPreservesOrdinaryDecision(t *testing.T) {
 	api := newFakeChecksAPI(t, map[string]http.HandlerFunc{
+		"GET /api/deploy/deployments/myapp/proposals/" + testProposalID: func(w http.ResponseWriter, _ *http.Request) {
+			doc := proposalReadDoc()
+			doc["source"] = "human"
+			writeJSON(w, 200, doc)
+		},
 		"POST /api/deploy/deployments/myapp/proposals/" + testProposalID + "/approve": func(w http.ResponseWriter, _ *http.Request) {
 			doc := proposalReadDoc()
 			doc["status"] = "queued"
@@ -117,8 +122,8 @@ func TestRunAppsProposalActionPostsDirectlyWithoutClientApprovalState(t *testing
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, stderr.String())
 	}
-	if api.total() != 1 || api.hit("POST /api/deploy/deployments/myapp/proposals/"+testProposalID+"/approve") != 1 {
-		t.Fatalf("action must call only the decision endpoint; hits=%d", api.total())
+	if api.total() != 2 || api.hit("POST /api/deploy/deployments/myapp/proposals/"+testProposalID+"/approve") != 1 {
+		t.Fatalf("expected review and exactly one decision; hits=%d", api.total())
 	}
 	var got map[string]any
 	if err := json.Unmarshal(stdout.Bytes(), &got); err != nil {
