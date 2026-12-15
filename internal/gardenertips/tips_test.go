@@ -126,16 +126,16 @@ func TestSharedAcrossCommandsPagesAndTokens(t *testing.T) {
 	defer s.Close()
 	var out bytes.Buffer
 	card.Security.Scan.DeploymentID = "old"
-	AfterCard(&out, s.URL, "alice", "shop", card)
+	PrepareCard(s.URL, "alice", "shop", card).Print(&out)
 	card.Security.Scan.DeploymentID = "rev"
 	earlier := p.CompletedAt.Add(-time.Hour)
 	card.Security.Scan.CompletedAt = &earlier
-	AfterCard(&out, s.URL, "alice", "shop", card)
+	PrepareCard(s.URL, "alice", "shop", card).Print(&out)
 	if out.Len() != 0 {
 		t.Fatal("mismatched scan got tip")
 	}
 	card.Security.Scan.CompletedAt = p.CompletedAt
-	AfterCard(&out, s.URL, "alice", "shop", card)
+	PrepareCard(s.URL, "alice", "shop", card).Print(&out)
 	first := out.String()
 	if strings.Count(first, "\n") != 1 || !strings.Contains(first, "€30 per app per month, VAT included") || !strings.Contains(first, "--no-gardener-tips") {
 		t.Fatalf("unexpected notice %q", first)
@@ -150,7 +150,7 @@ func TestSharedAcrossCommandsPagesAndTokens(t *testing.T) {
 		t.Fatal("opt-out failed")
 	}
 	AfterFindings(&out, s.URL, "bob", "shop", &p)
-	AfterCard(&out, s.URL, "bob", "shop", card)
+	PrepareCard(s.URL, "bob", "shop", card).Print(&out)
 	if out.String() != first+first {
 		t.Fatal("other person did not get exactly one notice")
 	}
@@ -171,7 +171,9 @@ func TestReadFailureAndDeadline(t *testing.T) {
 			http.Error(w, off, 503)
 		case "Bearer bad":
 			fmt.Fprint(w, off+"truncated")
-		default:
+		case "Bearer ok":
+			// A successful price lookup can exceed the old 250 ms budget.
+			time.Sleep(350 * time.Millisecond)
 			fmt.Fprint(w, off)
 		}
 	}))
@@ -181,11 +183,11 @@ func TestReadFailureAndDeadline(t *testing.T) {
 	for _, token := range []string{"error", "bad", "slow"} {
 		AfterFindings(&out, s.URL, token, "shop", &p)
 	}
-	if out.Len() != 0 || time.Since(start) > time.Second {
+	if out.Len() != 0 || time.Since(start) > 1200*time.Millisecond {
 		t.Fatal("failed lookup printed a tip or delayed the command")
 	}
 	AfterFindings(&out, s.URL, "ok", "shop", &p)
 	if out.Len() == 0 {
-		t.Fatal("read failure spent the week")
+		t.Fatal("valid delayed price missing after failed reads")
 	}
 }

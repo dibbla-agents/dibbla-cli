@@ -92,6 +92,10 @@ func runAppsGetCore(stdout, stderr io.Writer, apiURL, apiToken, alias string, ou
 	}
 
 	fmt.Fprintf(stdout, "%s %s — %s\n", platform.Icon("📦", "[APP]"), dep.Alias, dep.URL)
+	var tip gardenertips.Pending
+	if tips {
+		tip = gardenertips.PrepareCard(apiURL, apiToken, alias, dep)
+	}
 	printProfile(stdout, apiURL, apiToken, alias, dep)
 	fmt.Fprintf(stdout, "   Status:  %s\n", dep.Status)
 	if dep.DeployedAt != nil {
@@ -148,9 +152,7 @@ func runAppsGetCore(stdout, stderr io.Writer, apiURL, apiToken, alias string, ou
 		}
 	}
 	printAppEnv(stdout, apiURL, apiToken, alias)
-	if tips {
-		gardenertips.AfterCard(stderr, apiURL, apiToken, alias, dep)
-	}
+	tip.Print(stderr)
 	return 0
 }
 
