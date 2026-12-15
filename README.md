@@ -456,12 +456,16 @@ dibbla apps maintenance run my-app --follow --json
 dibbla apps maintenance run my-app --async --idempotency-key nightly-2026-08-31
 dibbla apps maintenance runs my-app --limit 25 --json
 
-dibbla apps proposals list my-app --json
+dibbla apps proposals list my-app --pending --json
 dibbla apps proposals show my-app pr_0123456789abcdef0123 --diff --json
-dibbla apps proposals approve my-app pr_0123456789abcdef0123 --yes
-dibbla apps proposals deny my-app pr_0123456789abcdef0123 --yes
-dibbla apps proposals retry my-app pr_0123456789abcdef0123 --yes
 ```
+
+For Gardener, read the change, impact, any stated cost and who may decide.
+Follow the review link in Dibbla or run `dibbla apps proposals approve my-app
+<proposal-id>` or `deny` in your own terminal. Check the full diff, then type
+the action and ID shown. Enter cancels. Scripts, CI, `--yes`, `--json` and
+`--quiet` cannot confirm a Gardener decision. Use `--quiet` on list or show
+for IDs only. Read the proposal again for the actual rollout status.
 
 `maintenance run --follow --json` emits NDJSON ending in exactly one
 `type: "summary"` object with the terminal `outcome`, complete execution read

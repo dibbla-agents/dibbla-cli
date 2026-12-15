@@ -9,7 +9,26 @@ import (
 	"time"
 )
 
+type GardenerReview struct {
+	Alias      string           `json:"alias"`
+	Name       string           `json:"name"`
+	Actor      string           `json:"actor"`
+	Generation string           `json:"generation"`
+	URL        string           `json:"url"`
+	Decision   ProposalDecision `json:"decision"`
+}
+type ReviewAnswer struct {
+	ID         string `json:"id"`
+	Actor      string `json:"actor"`
+	Org        string `json:"org"`
+	Generation string `json:"generation"`
+	Base       string `json:"base"`
+	Head       string `json:"head"`
+	Decision   string `json:"decision"`
+}
+
 type Proposal struct {
+	Review                 *GardenerReview            `json:"gardener_review,omitempty"`
 	ID                     string                     `json:"id"`
 	OrganizationID         string                     `json:"organization_id,omitempty"`
 	DeploymentAlias        string                     `json:"deployment_alias"`
@@ -141,11 +160,15 @@ func GetProposalDiff(apiURL, apiToken, alias, proposalID string) (*ProposalDiffR
 	return &out, raw, nil
 }
 
-func DecideProposal(apiURL, apiToken, alias, proposalID, action string) (*Proposal, []byte, error) {
+func DecideProposal(apiURL, apiToken, alias, proposalID, action string, answer *ReviewAnswer) (*Proposal, []byte, error) {
 	if action != "approve" && action != "deny" && action != "retry" {
 		return nil, nil, fmt.Errorf("unsupported proposal action %q", action)
 	}
-	status, raw, err := doAppJSONRequest(http.MethodPost, proposalURL(apiURL, alias, proposalID)+"/"+action, apiToken, nil, nil)
+	var body any
+	if answer != nil {
+		body = answer
+	}
+	status, raw, err := doAppJSONRequest(http.MethodPost, proposalURL(apiURL, alias, proposalID)+"/"+action, apiToken, body, nil)
 	if err != nil {
 		return nil, nil, err
 	}

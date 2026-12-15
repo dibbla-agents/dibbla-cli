@@ -14,6 +14,8 @@ import (
 )
 
 var (
+	proposalsQuiet      bool
+	proposalsPending    bool
 	proposalsListJSON   bool
 	proposalsShowJSON   bool
 	proposalsShowDiff   bool
@@ -24,7 +26,9 @@ var (
 var appsProposalsCmd = &cobra.Command{
 	Use:   "proposals",
 	Short: "Review and decide deployment proposals",
-	Long: `List and inspect the server-owned deployment proposal read model.
+	Long: `Review Deployment proposals. Use list --pending for changes awaiting a decision.
+Gardener proposals require a person to review the exact diff and type the
+action and proposal ID in a terminal, or follow the review link in Dibbla.
 
 Approval eligibility is never derived by the CLI: show renders the decision
 object returned by the API, and approve/deny/retry let the server enforce the
@@ -66,6 +70,10 @@ func proposalActionCommand(action string) *cobra.Command {
 		Short: title(action) + " a deployment proposal",
 		Long: fmt.Sprintf(`%s a proposal through the server-owned decision endpoint.
 
+For Gardener, review the full diff and type the action and proposal ID in a
+terminal. --yes, --json, --quiet and CI cannot confirm a Gardener decision.
+Use Dibbla for decisions requiring a web session.
+
 The CLI does not calculate eligibility. The API enforces role, author
 separation, proposal status and immutable revision conflicts. Exit codes are
 3 auth/permission, 5 validation, 6 conflict and 1 technical failure.`, title(action)),
@@ -77,7 +85,7 @@ separation, proposal status and immutable revision conflicts. Exit codes are
 				args[0], args[1], action, proposalsActionYes, proposalsActionJSON, askConfirm))
 		},
 	}
-	cmd.Flags().BoolVarP(&proposalsActionYes, "yes", "y", false, "Confirm non-interactively")
+	cmd.Flags().BoolVarP(&proposalsActionYes, "yes", "y", false, "Confirm non-interactively (except Gardener)")
 	cmd.Flags().BoolVar(&proposalsActionJSON, "json", false, "Print the raw API proposal document")
 	return cmd
 }
@@ -89,6 +97,18 @@ var (
 )
 
 func init() {
+	appsProposalsCmd.PersistentFlags().BoolVarP(&proposalsQuiet, "quiet", "q", false, "Print only proposal IDs")
+	appsProposalsListCmd.Flags().BoolVar(&proposalsPending, "pending", false, "Only show proposals waiting for a decision")
+	for _, cmd := range []*cobra.Command{appsProposalsListCmd, appsProposalsShowCmd, appsProposalsApproveCmd, appsProposalsDenyCmd, appsProposalsRetryCmd} {
+		cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
+			jsonOut, _ := cmd.Flags().GetBool("json")
+			if jsonOut && proposalsQuiet {
+				return fmt.Errorf("--quiet and --json are mutually exclusive")
+			}
+			return nil
+		}
+	}
+
 	appsProposalsListCmd.Flags().BoolVar(&proposalsListJSON, "json", false, "Print the raw API document")
 	appsProposalsShowCmd.Flags().BoolVar(&proposalsShowDiff, "diff", false, "Include the exact server-generated diff and evidence")
 	appsProposalsShowCmd.Flags().BoolVar(&proposalsShowJSON, "json", false, "Print machine-readable JSON")
@@ -103,6 +123,40 @@ func runAppsProposalsListCore(stdout, stderr io.Writer, apiURL, apiToken, alias 
 	if err != nil {
 		return reportAppError(stderr, "proposals list", alias, err)
 	}
+	if proposalsPending {
+		// Select by index to preserve fields added by a newer API in JSON.
+		var doc map[string]json.RawMessage
+		var rows []json.RawMessage
+		if jsonOut && (json.Unmarshal(raw, &doc) != nil || json.Unmarshal(doc["proposals"], &rows) != nil || len(rows) != len(page.Proposals)) {
+			return 1
+		}
+		filtered := page.Proposals[:0]
+		kept := []json.RawMessage{}
+		for i, p := range page.Proposals {
+			if p.Status != "ready" {
+				continue
+			}
+			filtered = append(filtered, p)
+			if jsonOut {
+				kept = append(kept, rows[i])
+			}
+		}
+		page.Proposals = filtered
+		if jsonOut {
+			doc["proposals"], _ = json.Marshal(kept)
+			doc["total"], _ = json.Marshal(len(kept))
+			if json.NewEncoder(stdout).Encode(doc) != nil {
+				return 1
+			}
+			return 0
+		}
+	}
+	if proposalsQuiet {
+		for _, p := range page.Proposals {
+			fmt.Fprintln(stdout, p.ID)
+		}
+		return 0
+	}
 	if jsonOut {
 		fmt.Fprintln(stdout, string(raw))
 		return 0
@@ -116,7 +170,13 @@ func runAppsProposalsListCore(stdout, stderr io.Writer, apiURL, apiToken, alias 
 	for i := range page.Proposals {
 		p := &page.Proposals[i]
 		actor := proposalActor(p.AuthorID, p.AuthorName, p.AuthorEmail)
-		fmt.Fprintf(stdout, "   %-24s %-18s %-22s %-20s %s\n", p.ID, p.Status, orDash(p.Source), actor, p.Title)
+		if p.Review != nil {
+			actor = "Gardener"
+		}
+		fmt.Fprintf(stdout, "   %-24s %-18s %-22s %-20s %s\n", p.ID, p.Status, orDash(p.Source), actor, reviewText(p.Title))
+		if p.Review != nil {
+			printGardenerReview(stdout, p)
+		}
 	}
 	return 0
 }
@@ -128,6 +188,10 @@ func runAppsProposalsShowCore(stdout, stderr io.Writer, apiURL, apiToken, alias,
 	proposal, proposalRaw, err := apps.GetProposal(apiURL, apiToken, alias, proposalID)
 	if err != nil {
 		return reportAppError(stderr, "proposals show", alias, err)
+	}
+	if proposalsQuiet {
+		fmt.Fprintln(stdout, proposal.ID)
+		return 0
 	}
 	var diff *apps.ProposalDiffResponse
 	var diffRaw []byte
@@ -151,7 +215,11 @@ func runAppsProposalsShowCore(stdout, stderr io.Writer, apiURL, apiToken, alias,
 		return 0
 	}
 	actor := proposalActor(proposal.AuthorID, proposal.AuthorName, proposal.AuthorEmail)
-	fmt.Fprintf(stdout, "%s %s — %s\n", platform.Icon("🔀", "[PROPOSAL]"), proposal.ID, proposal.Title)
+	if proposal.Review != nil {
+		actor = "Gardener"
+		printGardenerReview(stdout, &proposal.Proposal)
+	}
+	fmt.Fprintf(stdout, "%s %s — %s\n", platform.Icon("🔀", "[PROPOSAL]"), proposal.ID, reviewText(proposal.Title))
 	fmt.Fprintf(stdout, "   status:   %s\n", proposal.Status)
 	fmt.Fprintf(stdout, "   source:   %s\n", orDash(proposal.Source))
 	fmt.Fprintf(stdout, "   actor:    %s (%s)\n", actor, proposal.AuthorID)
@@ -164,12 +232,19 @@ func runAppsProposalsShowCore(stdout, stderr io.Writer, apiURL, apiToken, alias,
 	if proposal.DecisionBy != "" {
 		fmt.Fprintf(stdout, "   decided by: %s\n", proposal.DecisionBy)
 	}
-	if proposal.Description != "" {
+	if proposal.Description != "" && proposal.Review == nil {
 		fmt.Fprintf(stdout, "\n%s\n", proposal.Description)
 	}
 	if !withDiff {
 		return 0
 	}
+	var patch strings.Builder
+	renderProposalDiff(&patch, diff)
+	fmt.Fprint(stdout, reviewText(patch.String()))
+	return 0
+}
+
+func renderProposalDiff(stdout io.Writer, diff *apps.ProposalDiffResponse) {
 	renderProposalEvidence(stdout, diff)
 	fmt.Fprintf(stdout, "\nDiff: %d file(s), +%d -%d", diff.Diff.TotalFiles, diff.Diff.Additions, diff.Diff.Deletions)
 	if diff.Diff.Truncated {
@@ -192,7 +267,6 @@ func runAppsProposalsShowCore(stdout, stderr io.Writer, apiURL, apiToken, alias,
 			}
 		}
 	}
-	return 0
 }
 
 func renderProposalEvidence(stdout io.Writer, diff *apps.ProposalDiffResponse) {
@@ -216,7 +290,21 @@ func runAppsProposalActionCore(stdout, stderr io.Writer, apiURL, apiToken, alias
 		fmt.Fprintf(stderr, "unsupported proposal action %q\n", action)
 		return 5
 	}
-	if !yes {
+	var answer *apps.ReviewAnswer
+	if action != "retry" {
+		current, _, err := apps.GetProposal(apiURL, apiToken, alias, proposalID)
+		if err != nil {
+			return reportAppError(stderr, "proposals show", alias, err)
+		}
+		if current.Review != nil {
+			var code int
+			answer, code = reviewGardener(os.Stdin, stdout, stderr, apiURL, apiToken, alias, proposalID, action, current, !yes && !jsonOut && !proposalsQuiet && interactiveReview())
+			if answer == nil {
+				return code
+			}
+		}
+	}
+	if answer == nil && !yes {
 		ok, err := confirm(fmt.Sprintf("%s proposal '%s' for '%s'?", title(action), proposalID, alias))
 		if err != nil {
 			return refuseUnconfirmable(stderr, action+" proposal '"+proposalID+"'")
@@ -226,9 +314,13 @@ func runAppsProposalActionCore(stdout, stderr io.Writer, apiURL, apiToken, alias
 			return 0
 		}
 	}
-	proposal, raw, err := apps.DecideProposal(apiURL, apiToken, alias, proposalID, action)
+	proposal, raw, err := apps.DecideProposal(apiURL, apiToken, alias, proposalID, action, answer)
 	if err != nil {
 		return reportAppError(stderr, "proposal "+action, alias, err)
+	}
+	if proposalsQuiet {
+		fmt.Fprintln(stdout, proposal.ID)
+		return 0
 	}
 	if jsonOut {
 		fmt.Fprintln(stdout, string(raw))
