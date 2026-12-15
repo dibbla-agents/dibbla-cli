@@ -912,8 +912,7 @@ dibbla apps checks run myapp --follow --json | jq -c 'select(.type=="summary")'
 
 ## apps maintenance
 
-Read Gardener status and manage maintenance for one app. The alias is
-always positional. The runtime model is
+Read Gardener status and manage maintenance for one app. Use `--app` with `ask`. Other subcommands take a positional alias. The runtime model is
 [platform.md § 8.8](platform.md).
 
 **Exit codes are the product outcome.** `run` exits 0 for
@@ -921,6 +920,25 @@ found_nothing/proposed/budget_exhausted/skipped/cancelled, 11 for
 finding_recorded, 1 for run_error/assessment_blocked/unknown_outcome. Transport
 keeps 3 auth, 4 not found (`MAINTENANCE_AGENT_NOT_FOUND` included — not "unknown
 alias"), 5 validation, 6 conflict, 7 timeout.
+
+### apps maintenance ask
+
+Use `dibbla apps maintenance ask "How are my apps?"` for an overview or
+`dibbla apps maintenance ask "Any recent errors?" --app myapp` for one app.
+Owners, admins and developers can ask about accessible apps with Gardener on.
+Send only the question. Each turn stands alone and makes no changes.
+
+- Plain output contains the complete answer. `--json` prints one object with
+  `conversation_id`, `channel`, `apps`, optional `app`, `details`, `text` and
+  `stop_reason`. Read `details.observations` for status and visits over the last
+  seven full UTC days. Check `complete_days`. A null total means unavailable.
+- `--quiet` suppresses the answer. Choose either `--quiet` or `--json`.
+  Scripts and CI never need to respond to a prompt. Errors go to stderr.
+- Only exit 0 means success. Exit 1 covers incomplete replies, 3 sign-in or
+  permission, 4 unavailable selection, 5 invalid input, 6 rate limit,
+  7 timeout and 130 interruption. Do not retry with a broader selection.
+- Ten questions per person per rolling minute are shared by CLI, API and
+  connector. On exit 6 wait for the displayed delay before retrying.
 
 ### apps maintenance status
 

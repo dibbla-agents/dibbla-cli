@@ -40,11 +40,12 @@ var (
 
 var appsMaintenanceCmd = &cobra.Command{
 	Use:   "maintenance",
-	Short: "Manage maintenance for one app",
+	Short: "Ask Gardener or manage maintenance",
 	Long: `Inspect maintenance settings and runs for one app. Where Gardener is available,
 an owner or admin confirms activation in Dibbla.
 
 Subcommands:
+  ask <question>   ask about all your apps with Gardener or select one with --app
   status <alias>   effective settings, latest run and Gardener pricing when available
   enable <alias>   opt this app into scheduled maintenance
   disable <alias>  stop new scheduled maintenance runs

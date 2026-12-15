@@ -535,17 +535,17 @@ When the platform's routing strategy is `cloudflare-tunnel` or `cloudflare-tunne
 
 ### Connecting from your laptop
 
-After a successful deploy, the CLI prints a connection-info line per TCP route. Engine-agnostic shape: `tcp+tls://<hostname>:443`. Translate to your engine's URI scheme as needed:
+After a successful deploy, the CLI prints a connection-info line per TCP route. Engine-agnostic shape: `tcp+tls://<hostname>:443`. Replace the hostname placeholders below with the route hostnames from the CLI.
 
 ```bash
-# MongoDB on port 27017 → my-mongo.dibbla.app:443 over TLS
-mongosh "mongodb://my-mongo.dibbla.app:443/?tls=true"
+# MongoDB on port 27017 → <mongo-hostname>:443 over TLS
+mongosh "mongodb://<mongo-hostname>:443/?tls=true"
 
-# Redis-with-TLS on port 6379 → my-cache.dibbla.app:443
-redis-cli --tls -h my-cache.dibbla.app -p 443
+# Redis-with-TLS on port 6379 → <cache-hostname>:443
+redis-cli --tls -h "<cache-hostname>" -p 443
 
-# RabbitMQ AMQPS on port 5671 → my-broker.dibbla.app:443
-rabbitmqadmin --ssl --host my-broker.dibbla.app --port 443 ...
+# RabbitMQ AMQPS on port 5671 → <broker-hostname>:443
+rabbitmqadmin --ssl --host "<broker-hostname>" --port 443 ...
 ```
 
 Note that the **connection port from the laptop is 443**, not the protocol's native port — SNI-based multiplexing on a single port is the whole point. The container still listens on its native port internally; only the externally-visible port is rewritten to 443.
@@ -623,7 +623,7 @@ services:
         hostname: my-mongo
 ```
 
-After `dibbla deploy --target-env prod`, the CLI prints `tcp+tls://my-mongo.dibbla.app:443`. Connect with `mongosh "mongodb://my-mongo.dibbla.app:443/?tls=true"`.
+After `dibbla deploy --target-env prod`, the CLI prints `tcp+tls://<mongo-hostname>:443`. Connect with `mongosh "mongodb://<mongo-hostname>:443/?tls=true"`.
 
 ---
 

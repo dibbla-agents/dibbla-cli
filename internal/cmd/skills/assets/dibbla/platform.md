@@ -252,10 +252,10 @@ Because routing is **SNI-based on a single shared port (`:443`)**, multiple data
 
 ### The `:443` port is non-negotiable
 
-Clients connect to the route hostname on **port 443**, not the database's native port. This is the cost of SNI multiplexing — every TCP route on the cluster shares one external port. The container still listens on its native port internally (e.g. Mongo on 27017), but external connection strings target 443:
+Clients connect to the route hostname on **port 443**, not the database's native port. This is the cost of SNI multiplexing — every TCP route on the cluster shares one external port. The container still listens on its native port internally (e.g. Mongo on 27017), but external connection strings target 443. Use the hostname printed by the CLI in place of each placeholder.
 
-- `mongodb://my-mongo.dibbla.app:443/?tls=true`
-- `redis-cli --tls -h my-cache.dibbla.app -p 443`
+- `mongodb://<mongo-hostname>:443/?tls=true`
+- `redis-cli --tls -h "<cache-hostname>" -p 443`
 
 Some legacy clients hardcode the protocol's default port. Newer ones (modern MongoDB drivers, redis-cli with `-p`, RabbitMQ ≥ 3.x) accept any port.
 
@@ -416,7 +416,11 @@ Gardener checks an app for security issues and failing checks. Depending on
 the app's Small fixes setting, it can apply tested dependency patches itself.
 It asks before doing anything that costs money or changes how the app works.
 
-Start with `dibbla apps maintenance status <alias> --json`. A successful read
+For app health, use `dibbla apps maintenance ask "How are my apps?"` or
+select a single app with `--app myapp`. This asks a read-only question about
+apps the person and Gardener can access. Report missing evidence explicitly.
+
+For availability and pricing, start with `dibbla apps maintenance status <alias> --json`. A successful read
 can say `off` even before the first app has been turned on.
 
 - Read `gardener.status` for this app. For `ending`, renewal is off and the
