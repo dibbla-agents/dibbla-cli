@@ -99,7 +99,20 @@ func (r *MaintenanceRun) IsTerminal() bool {
 	}
 }
 
+// GardenerStatus is optional on servers with organization-wide maintenance.
+type GardenerStatus struct {
+	Service           string `json:"service"`
+	Description       string `json:"description"`
+	InferenceIncluded bool   `json:"inference_included"`
+	Status            string `json:"status"`
+	ActiveUntil       string `json:"active_until"`
+	Offer             string `json:"offer"`
+	PriceLine         string `json:"price_line"`
+	ConfirmURL        string `json:"confirm_url"`
+}
+
 type MaintenanceStatus struct {
+	Gardener     *GardenerStatus              `json:"gardener,omitempty"`
 	Alias        string                       `json:"alias"`
 	DeploymentID string                       `json:"deployment_id"`
 	Settings     MaintenanceEffectiveSettings `json:"settings"`

@@ -593,11 +593,10 @@ dibbla apps checks disable myapp --yes              # turn it off, keep definiti
 
 The exit code **is** the product outcome (0/8/9/10/12/13), so a CI step fails exactly when the app fails its own assertions — no output scraping. Transport problems keep the CLI-wide codes (3 auth, 4 not found, 5 bad request, 6 conflict, 7 timeout, 1 other).
 
-### Operate AI Maintenance and review a proposal
+### Check Gardener status and review a proposal
 
 ```bash
 dibbla apps maintenance status myapp --json
-dibbla apps maintenance enable myapp --yes
 dibbla apps maintenance run myapp --follow --json \
   | jq -c 'select(.type=="summary")'          # outcome + exit_code; 0 calm, 11 finding
 dibbla apps maintenance run myapp --async --idempotency-key nightly-2026-09-01
@@ -609,9 +608,12 @@ dibbla apps proposals approve myapp pr_0123456789abcdef0123 --yes
 dibbla apps proposals deny myapp pr_0123456789abcdef0123 --yes
 ```
 
-A `404` with `MAINTENANCE_AGENT_NOT_FOUND` (exit 4) means the organization does
-not have the AI Maintenance add-on (Business, added on the console's Plan
-page) — not a missing alias. Reusing `--idempotency-key` follows the
+When Gardener is off, show the app's returned price or say it is included,
+and share the confirmation link if provided. Only an owner or admin can
+confirm in Dibbla. A `404` with `MAINTENANCE_AGENT_NOT_FOUND` (exit 4)
+means maintenance is unavailable. Check the returned reason.
+
+Reusing `--idempotency-key` follows the
 original execution; it does not start a second run. The CLI never computes who
 may approve: `show` prints the server `decision` object, and the author of a
 maintenance proposal cannot approve it.

@@ -433,7 +433,18 @@ file's schema and the runtime model see
 [`.claude/skills/dibbla/manifest.md` § 22](.claude/skills/dibbla/manifest.md) and
 [`.claude/skills/dibbla/platform.md` § 8.7](.claude/skills/dibbla/platform.md).
 
-### Operate AI Maintenance and Proposals
+### Check Gardener status and review proposals
+
+Run `dibbla apps maintenance status my-app` to see what Gardener does and
+whether Maintenance and Support (AI) is off, on or active through a final
+paid day. Where available, the answer shows the monthly price per app in
+the billing currency, including VAT and AI inference, or says that the
+service is included at no extra cost. Only an owner or admin can confirm
+in Dibbla. Reading status and opening the link are free of side effects.
+
+Use `--json` for the API document or `--quiet` to suppress standard output.
+Older servers may return settings alone or `MAINTENANCE_AGENT_NOT_FOUND`
+(exit 4).
 
 The CLI exposes the same maintenance run, observation receipt, proposal diff,
 decision capability and audit fields as the console API. Approval eligibility
@@ -441,7 +452,6 @@ stays server-owned; the CLI never calculates or stores it.
 
 ```bash
 dibbla apps maintenance status my-app --json
-dibbla apps maintenance enable my-app --yes
 dibbla apps maintenance run my-app --follow --json
 dibbla apps maintenance run my-app --async --idempotency-key nightly-2026-08-31
 dibbla apps maintenance runs my-app --limit 25 --json
