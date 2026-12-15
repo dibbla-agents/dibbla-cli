@@ -147,6 +147,24 @@ Two rules, both without being asked.
   app. Never offer it for a database that existed before this conversation,
   or one `dibbla db share <name>` already shows as shared.
 
+**An app over shared data reads it for its signed-in person** ("a dashboard
+of the top issues in community_feedback"). Give it no database, password,
+API key or `DATABASE_URL`; turn login on, and from the server:
+
+- `GET $DIBBLA_API_URL/api/auth/v1/app-directory/shared-databases?user_id=<X-User-ID>`
+  lists what it may read for that person (`name`, `instructions`, `tables`
+  with columns); `POST …/shared-databases/<name>/query` with
+  `{"user_id": "<X-User-ID>", "sql": "SELECT …"}` answers `columns` and
+  `rows` (arrays of strings).
+- Both with `Authorization: Bearer <contents of $DIBBLA_IDENTITY_TOKEN_FILE>`,
+  read at each call (it rotates). No `DIBBLA_API_URL` → redeploy the app;
+  never guess the host.
+- Show refusals in words: `NOT_FOUND` (not shared with this person),
+  `SHARED_WITH_CHOSEN_USERS` (an app reads only databases shared with
+  everyone in the organization), 400 (the SQL was refused: `error.message`).
+- 500 rows and 15 seconds per statement: aggregate and `LIMIT` in SQL. Every
+  question shows in Activity under the person and the app.
+
 ## Prerequisites
 
 **Install the CLI** if it isn't already on the user's `PATH`:
