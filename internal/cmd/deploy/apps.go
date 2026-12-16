@@ -199,6 +199,7 @@ func init() {
 	appsCmd.AddCommand(appsMaintenanceCmd)
 	appsCmd.AddCommand(appsProposalsCmd)
 	appsCmd.AddCommand(appsMirrorCmd)
+	appsCmd.AddCommand(appsSourceCmd)
 	appsDeleteCmd.Flags().BoolVarP(&deleteYes, "yes", "y", false, "Skip confirmation prompt")
 	appsRestartCmd.Flags().StringVarP(&restartService, "service", "s", "",
 		"Service to restart (required); regex ^[a-z][a-z0-9-]{0,29}$")

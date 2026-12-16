@@ -36,6 +36,33 @@ type GitHubMirror struct {
 	PendingCommitSHA    string     `json:"pending_commit_sha,omitempty"`
 	// NextStep is the server's words for what to do about a failed or paused mirror.
 	NextStep string `json:"next_step,omitempty"`
+	// SourceIsGitHub is true while this branch is the app's code source
+	// (DIB-3317): each push to it deploys, and Dibbla refuses code changes.
+	SourceIsGitHub bool `json:"source_is_github,omitempty"`
+	// SourceSetBy is who made GitHub the code source; push deploys run as them.
+	SourceSetBy string `json:"source_set_by,omitempty"`
+	// LastDeployedCommitSHA is the newest branch head a deploy was started for.
+	LastDeployedCommitSHA string `json:"last_deployed_commit_sha,omitempty"`
+}
+
+// GitHubIsSource reports whether GitHub is the app's code source.
+func (s *Source) GitHubIsSource() bool {
+	return s != nil && s.GitHub != nil && s.GitHub.SourceIsGitHub
+}
+
+// SetCodeSource makes GitHub (the linked repository and branch) or Dibbla
+// Git the app's code source (DIB-3317). Owners and admins; the app must be
+// linked to GitHub first. Recorded in the organization's Audit log.
+func SetCodeSource(apiURL, apiToken, alias, source string) error {
+	endpoint := fmt.Sprintf("%s/api/deploy/deployments/%s/vcs/source", strings.TrimSuffix(apiURL, "/"), alias)
+	status, body, err := doChecksRequest(http.MethodPut, endpoint, apiToken, map[string]string{"source": source})
+	if err != nil {
+		return err
+	}
+	if status != http.StatusOK {
+		return statusError(status, body)
+	}
+	return nil
 }
 
 // GitHubRepoRe is owner/name as GitHub allows it; deploy-api checks again.
@@ -103,6 +130,9 @@ func (s *Source) Lines() []string {
 		return []string{"Dibbla Git (source of truth) — not mirrored to GitHub"}
 	}
 	g := s.GitHub
+	if g.SourceIsGitHub {
+		return g.sourceLines()
+	}
 	lines := []string{
 		"Dibbla Git (source of truth) → GitHub " + g.Repo + " (" + g.Branch + "), one way",
 	}
@@ -139,6 +169,35 @@ func (s *Source) Lines() []string {
 			sha = sha[:7]
 		}
 		lines = append(lines, "Waiting to copy "+sha)
+	}
+	if g.NextStep != "" {
+		lines = append(lines, "Next step: "+g.NextStep)
+	}
+	return lines
+}
+
+// sourceLines are Lines while GitHub is the code source.
+func (g *GitHubMirror) sourceLines() []string {
+	lines := []string{
+		"GitHub " + g.Repo + " (" + g.Branch + ") is the source — each push to " + g.Branch + " deploys the app",
+		"Code changes through Dibbla (dibbla deploy, git push to Dibbla) are refused; push to GitHub",
+	}
+	if g.State == "failed" && g.LastError != "" {
+		e := strings.TrimSpace(g.LastError)
+		if len(e) > 200 {
+			e = e[:200] + "…"
+		}
+		lines = append(lines, "Dibbla cannot read the branch: "+e)
+	}
+	if g.LastDeployedCommitSHA != "" {
+		sha := g.LastDeployedCommitSHA
+		if len(sha) > 7 {
+			sha = sha[:7]
+		}
+		lines = append(lines, "Last push deployed: "+sha)
+	}
+	if g.SourceSetBy != "" {
+		lines = append(lines, "Push deploys run as "+g.SourceSetBy)
 	}
 	if g.NextStep != "" {
 		lines = append(lines, "Next step: "+g.NextStep)
