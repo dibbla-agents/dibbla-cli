@@ -83,6 +83,9 @@ func (j *JSONRenderer) OnDone() int {
 		if len(j.result.MCPWithdrawn) > 0 {
 			out["mcp_withdrawn"] = j.result.MCPWithdrawn
 		}
+		if len(j.result.ConnectorSkills) > 0 {
+			out["connector_skills"] = j.result.ConnectorSkills
+		}
 		_ = enc.Encode(out)
 	}
 	return 0

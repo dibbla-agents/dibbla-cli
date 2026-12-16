@@ -29,6 +29,9 @@ type DeployResponse struct {
 	MCPPublished []string `json:"mcp_published,omitempty"`
 	MCPNotice    string   `json:"mcp_notice,omitempty"`
 	MCPWithdrawn []string `json:"mcp_withdrawn,omitempty"`
+	// ConnectorSkills: the skills from skills/ the app's Connectors now
+	// carry (DIB-3293).
+	ConnectorSkills []string `json:"connector_skills,omitempty"`
 	// EnvWarnings, likewise: secret-looking dibbla.yaml environment: entries
 	// a person's deploy went ahead with (DIB-1339).
 	EnvWarnings []string `json:"env_warnings,omitempty"`
@@ -730,12 +733,13 @@ func upload(opts Options, archive []byte, appName string, r render.Renderer, com
 					URL:    deployResp.Deployment.URL,
 					Status: deployResp.Deployment.Status,
 				},
-				MCPPublished:  deployResp.MCPPublished,
-				MCPNotice:     deployResp.MCPNotice,
-				MCPWithdrawn:  deployResp.MCPWithdrawn,
-				EnvWarnings:   deployResp.EnvWarnings,
-				Warnings:      deployResp.Warnings,
-				AccessChanges: deployResp.AccessChanges,
+				MCPPublished:    deployResp.MCPPublished,
+				MCPNotice:       deployResp.MCPNotice,
+				MCPWithdrawn:    deployResp.MCPWithdrawn,
+				ConnectorSkills: deployResp.ConnectorSkills,
+				EnvWarnings:     deployResp.EnvWarnings,
+				Warnings:        deployResp.Warnings,
+				AccessChanges:   deployResp.AccessChanges,
 			}
 			complete(res)
 			r.OnEvent(render.DeployEvent{Type: "result", Result: res})

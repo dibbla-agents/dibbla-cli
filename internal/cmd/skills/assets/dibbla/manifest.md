@@ -843,6 +843,34 @@ The worker itself is any `sdk-go` tool server — a `create go-worker` project, 
 - **Unpublish** by removing the line and deploying; deleting the app also frees the name. A service behind an inactive profile publishes nothing.
 - Connect a client with `dibbla mcp server <name>`; on an installation where per-server addresses are switched off the address is a 404.
 
+### Connector skills: tell the assistant how to use the Connector
+
+An app that publishes a Connector can ship a **Connector skill** with it: guidance an AI assistant reads before it calls the Connector's tools (when to use which tool, required order, what the fields mean). Put it next to `dibbla.yaml`:
+
+```
+dibbla.yaml
+skills/
+  orders-help/
+    SKILL.md
+    reference/fields.md      # optional, linked from SKILL.md
+```
+
+```markdown
+---
+name: orders-help
+description: Look up orders and issue refunds with the orders Connector. Use it when a customer asks about an order or a refund.
+---
+
+# Orders
+Always call lookup_order before refund_order; see reference/fields.md.
+```
+
+- **Served on the Connector MCP address** (`dibbla mcp server <name>`) of every Connector the app publishes, to the same people who may use the Connector, and to nobody else. A Connector without `skills/` offers no skills. Not available for a standalone connector yet.
+- **Checked at deploy and by `dibbla preview`**, before anything is built; a problem refuses the deploy and names the file. The folder name is the skill's name (lowercase letters, digits, single hyphens) and must equal `name:`; `description:` is required (at most 1024 characters). Text files only, no symlinks; SKILL.md at most 64 KB, other files 256 KB, at most 8 skills and 1 MB together.
+- **Keep `description:` free of a colon followed by a space** (`Use it when: …`). Assistants read the frontmatter as YAML and drop a skill whose description does that, so the deploy refuses it. Rephrase with a dash or comma, or put the whole value in double quotes. Frontmatter is flat `key: value` lines only.
+- **The deploy says what it delivered**: `Connector skills: orders-help` (`connector_skills` in `--json`). Removing `skills/` and deploying removes them; deleting the app removes them.
+- The skill is your organization's own text: write it for an assistant, and keep secrets out of it.
+
 ---
 
 ## 14. Custom domains

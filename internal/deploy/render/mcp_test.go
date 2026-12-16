@@ -13,12 +13,13 @@ import (
 // mcp_notice before the CLI had a field for either.
 func TestRenderersNameThePublishedMCP(t *testing.T) {
 	ev := DeployEvent{Type: "result", Result: &DeployResult{
-		Status:       "success",
-		Deployment:   ResultDeployment{ID: "dep_1", Alias: "my-tools", URL: "https://my-tools.dibbla.com", Status: "running"},
-		MCPPublished: []string{"my-tools"},
-		MCPNotice:    `"other" was not published as an MCP: another app already owns that tool server name.`,
-		MCPWithdrawn: []string{"old-tools"},
-		MCPAddresses: map[string]string{"my-tools": "https://mcp.example.com/platform/servers/my-tools"},
+		Status:          "success",
+		Deployment:      ResultDeployment{ID: "dep_1", Alias: "my-tools", URL: "https://my-tools.dibbla.com", Status: "running"},
+		MCPPublished:    []string{"my-tools"},
+		MCPNotice:       `"other" was not published as an MCP: another app already owns that tool server name.`,
+		MCPWithdrawn:    []string{"old-tools"},
+		ConnectorSkills: []string{"crm-help"},
+		MCPAddresses:    map[string]string{"my-tools": "https://mcp.example.com/platform/servers/my-tools"},
 	}}
 
 	renderers := map[string]func(out, errW *bytes.Buffer) Renderer{
@@ -35,6 +36,9 @@ func TestRenderersNameThePublishedMCP(t *testing.T) {
 				t.Fatalf("exit %d: an unpublished name is a notice on a success", code)
 			}
 			combined := out.String() + errW.String()
+			if name != "log" && !strings.Contains(combined, "Connector skills: crm-help") {
+				t.Errorf("output lacks the Connector skills (DIB-3293):\n%s", combined)
+			}
 			wants := []string{"published as MCP: my-tools", "https://mcp.example.com/platform/servers/my-tools", "dibbla mcp server my-tools", "another app already owns", "withdrawn as MCP: old-tools"}
 			if name == "log" {
 				// key=value lines, one per fact, for machines reading a log.
@@ -64,6 +68,9 @@ func TestRenderersNameThePublishedMCP(t *testing.T) {
 	}
 	if names, _ := got["mcp_withdrawn"].([]any); len(names) != 1 || names[0] != "old-tools" {
 		t.Errorf("mcp_withdrawn = %v", got["mcp_withdrawn"])
+	}
+	if names, _ := got["connector_skills"].([]any); len(names) != 1 || names[0] != "crm-help" {
+		t.Errorf("connector_skills = %v", got["connector_skills"])
 	}
 	if _, ok := got["mcp_addresses"]; ok {
 		t.Errorf("the address map is the CLI's own and is not part of the JSON contract: %v", got)
