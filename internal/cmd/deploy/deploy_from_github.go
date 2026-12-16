@@ -41,8 +41,30 @@ func runDeployFromGitHubCmd(cmd *cobra.Command, args []string) {
 			other = append(other, "--"+f.Name)
 		}
 	})
+	follow := followDeployOperation(cfg.APIURL, cfg.APIToken)
 	os.Exit(runDeployFromGitHub(os.Stderr, cfg.APIURL, cfg.APIToken, deployAlias, deployFromGitHub, deployMessage, args, other,
-		followDeployOperation(cfg.APIURL, cfg.APIToken)))
+		func(opID string) int {
+			code := follow(opID)
+			if code != 0 {
+				if op, _, err := apps.GetOperation(cfg.APIURL, cfg.APIToken, opID); err == nil && op.Failure != nil {
+					printFromGitHubFailureHint(os.Stderr, op.Failure.Code, deployFromGitHub)
+				}
+			}
+			return code
+		}))
+}
+
+// printFromGitHubFailureHint corrects the review gate's general advice for a
+// deploy from GitHub (DIB-3314). The gate's words say to deploy with
+// --skip-review, which a deploy from GitHub does not take: it deploys the code
+// on that ref as it is, under the same rules as an assistant's deploy.
+func printFromGitHubFailureHint(w io.Writer, code, ref string) {
+	if code != "REVIEW_INCOMPLETE" {
+		return
+	}
+	fmt.Fprintf(w, "\n%s A deploy from GitHub takes the code on %s as it is, so --skip-review does not apply.\n"+
+		"   Add what the review asks for to that branch on GitHub and deploy it again,\n"+
+		"   or deploy a local folder with: dibbla deploy --skip-review\n", platform.Icon("💡", "[HINT]"), ref)
 }
 
 func runDeployFromGitHub(stderr io.Writer, apiURL, apiToken, alias, ref, message string, args, otherFlags []string, follow func(string) int) int {

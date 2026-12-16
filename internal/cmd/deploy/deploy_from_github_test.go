@@ -58,3 +58,18 @@ func TestDeployFromGitHub(t *testing.T) {
 		}
 	}
 }
+
+func TestFromGitHubFailureHintOnlyForTheReviewGate(t *testing.T) {
+	var b bytes.Buffer
+	printFromGitHubFailureHint(&b, "BUILD_FAILED", "main")
+	if b.Len() != 0 {
+		t.Fatalf("hint for another failure: %q", b.String())
+	}
+	printFromGitHubFailureHint(&b, "REVIEW_INCOMPLETE", "feature/x")
+	out := b.String()
+	for _, want := range []string{"feature/x", "--skip-review does not apply", "branch on GitHub", "dibbla deploy --skip-review"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("hint lacks %q:\n%s", want, out)
+		}
+	}
+}
