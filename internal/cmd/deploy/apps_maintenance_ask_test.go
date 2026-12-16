@@ -110,6 +110,9 @@ func TestMaintenanceAskInterrupt(t *testing.T) {
 		fmt.Fprint(w, "event: conversation\ndata: {\"channel\":\"cli\",\"apps\":[\"shop\"],\"conversation_id\":\"c\"}\n\n")
 		w.(http.Flusher).Flush()
 		cancel()
+		// Hold the stream open until the client goes: ending it here races
+		// the cancel, and EOF first reads as an incomplete answer (exit 1).
+		<-r.Context().Done()
 	}))
 	defer server.Close()
 	var out, stderr bytes.Buffer

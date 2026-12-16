@@ -233,6 +233,10 @@ func emitSuccess(stdout, stderr io.Writer, path string, m *manifest.Manifest, ch
 		}
 		fmt.Fprintf(stdout, "  app:        %s (a deploy sets these; they can then be changed only in dibbla.yaml)\n", join(parts, ", "))
 	}
+	if hasVolumes(m) {
+		// DIB-3285: a note, not a verdict — the plan is known only server-side.
+		fmt.Fprintln(stdout, "  volumes:    volumes are part of Business; 'dibbla preview' checks your plan")
+	}
 	if validateTargetEnv != "" {
 		fmt.Fprintf(stdout, "  target env: %s (env-aware resolution runs server-side; use 'dibbla preview')\n", validateTargetEnv)
 	}
@@ -241,6 +245,16 @@ func emitSuccess(stdout, stderr io.Writer, path string, m *manifest.Manifest, ch
 	}
 	writeChecks(stdout, stderr, checksReport)
 	return checksExit(checksReport)
+}
+
+// hasVolumes reports whether a service has volumes: or stateful: true.
+func hasVolumes(m *manifest.Manifest) bool {
+	for _, svc := range m.Services {
+		if svc != nil && (len(svc.Volumes) > 0 || (svc.Stateful != nil && *svc.Stateful)) {
+			return true
+		}
+	}
+	return false
 }
 
 // emitFailure prints the failure report and returns exit code 1.
