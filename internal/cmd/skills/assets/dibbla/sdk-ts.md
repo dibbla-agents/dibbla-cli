@@ -74,6 +74,7 @@ const lookup = sdk.newSimpleFunction({
 
 - `input` is validated before the handler runs; the result is checked against `output` before it leaves the worker (a mismatch is the function's error).
 - A thrown error / rejected promise is reported as `Function execution failed: handler error: <message>`.
+- `annotations: { readOnly, destructive, idempotent, orgOnly }` (≥ 0.2.0) declares what a call does, as sdk-go's `WithReadOnly`/`WithDestructive`/`WithIdempotent`/`WithOrgOnly` (sdk-go.md §5.1a): through Connector MCP a `readOnly: true` function runs without an approval prompt. Undeclared = cautious (destructive, reaches outside the organization). Set it on every function: reads `{ readOnly: true, orgOnly: true }` when they touch only the organization's own data, deletes `{ destructive: true }`.
 - `sdk.newFunction({...})` is the advanced form: `handler(input, event, globalState)` with OAuth, cache, store. Unlike Go there is no import restriction.
 
 ## 5. Who is calling (`caller`)

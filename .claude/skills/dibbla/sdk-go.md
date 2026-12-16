@@ -112,6 +112,27 @@ The generic `In` and `Out` types drive automatic JSON schema generation — the 
 
 `SimpleFunction` does **not** expose `WithCacheTTL`; if you need caching, upgrade to `Function`.
 
+### 5.1a Function annotations — reads run without an approval prompt (≥ v0.0.29)
+
+Declare what a call does, on either builder. Through Connector MCP, Claude Code, Codex and similar clients run a read-only function without asking and still ask before a destructive one.
+
+```go
+sdk.NewSimpleFunction[In, Out]("find_customer", "1.0.0", "Find a customer").
+    WithReadOnly(true).  // changes nothing
+    WithOrgOnly(true).   // reaches only the organization's own data (no third-party service, no internet)
+    WithHandler(find)
+
+sdk.NewSimpleFunction[In, Out]("save_customer", "1.0.0", "Save a customer").
+    WithIdempotent(true).WithDestructive(false).WithOrgOnly(true).
+    WithHandler(save)
+
+sdk.NewSimpleFunction[In, Out]("delete_customer", "1.0.0", "Delete a customer").
+    WithDestructive(true).
+    WithHandler(del)
+```
+
+Undeclared means cautious: not read-only, destructive, not idempotent, reaching outside the organization — exactly how a function with no annotations (or built with sdk-go < v0.0.29) is marked, so every call asks. Declare `WithReadOnly(true)` only when the function really changes nothing; it is a promise, not checked by the platform, and not access control. When writing a Connector, set these on every function: reads → `WithReadOnly(true)`, writes that only add/save → `WithDestructive(false)`, deletes/overwrites → `WithDestructive(true)`; add `WithOrgOnly(true)` when the function touches only the organization's own data.
+
 ### 5.2 `Function[In, Out]` — with event + global state
 
 **In-repo only.** `Function[In, Out]` / `sdk.NewFunction` can only be built from **inside the `sdk-go` module** — its `WithHandler` takes `*types.EventMessage` and `*state.GlobalState` from `sdk-go/internal/…`, which Go's `internal/` rule makes unimportable from any other module. **Off-repo user code must use `NewSimpleFunction`** (§5.1); reach for `NewFunction` only when your worker lives inside `sdk-go` (see the footgun below).
