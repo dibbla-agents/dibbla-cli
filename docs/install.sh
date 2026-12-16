@@ -26,6 +26,25 @@ INSTALL_DIR="${DIBBLA_INSTALL_DIR:-$HOME/.local/bin}"
 BASE_URL="${DIBBLA_INSTALL_BASE_URL:-https://install.dibbla.com}"
 BASE_URL="${BASE_URL%/}"
 
+# Where to send people when the script cannot finish. Every download failure
+# below ends with this link, because the manual route (archive + checksums.txt
+# from the same origin, verified by hand) is always available.
+MANUAL_INSTALL_URL="https://docs.dibbla.com/install/#install-manually"
+
+# Network limits for every download (DIB-3310). Before these existed a stalled
+# connection hung the installer forever with no hint of which step it was on.
+#   connect: give up on a host that does not answer within CONNECT_TIMEOUT s.
+#   small files (latest.json, checksums.txt): whole request within STALL s.
+#   archive: abort when it moves slower than 1 KB/s for STALL s, or takes
+#            longer than ARCHIVE_MAX_TIME s in total. A slow-but-moving link
+#            still finishes; a dead one fails in well under a minute.
+# Each request is retried RETRIES times. The DIBBLA_INSTALL_* overrides exist
+# for scripts/e2e/install-network-faults.sh, not for users.
+CONNECT_TIMEOUT="${DIBBLA_INSTALL_CONNECT_TIMEOUT:-10}"
+STALL="${DIBBLA_INSTALL_STALL_SECONDS:-30}"
+ARCHIVE_MAX_TIME="${DIBBLA_INSTALL_ARCHIVE_MAX_TIME:-600}"
+RETRIES="${DIBBLA_INSTALL_RETRIES:-3}"
+
 # State shared between configure_path() and verify()
 PATH_UPDATED_FILE=""
 PATH_ALREADY_PATCHED=0
@@ -69,7 +88,66 @@ detect_arch() {
     esac
 }
 
+# Why a curl exit code happened, in words. Only the codes a network fault
+# actually produces; anything else is reported by number.
+curl_reason() {
+    case "$1" in
+        6)     echo "could not resolve the host name (DNS)" ;;
+        7)     echo "could not connect to the server" ;;
+        18|56) echo "the connection dropped before the file was complete" ;;
+        22)    echo "the server answered with an HTTP error" ;;
+        28)    echo "timed out: no answer, or the transfer stalled" ;;
+        35|60) echo "the TLS (HTTPS) handshake failed" ;;
+        *)     echo "curl exited with code $1" ;;
+    esac
+}
+
+# Whether this curl can retry on every error, not just the ones it considers
+# transient. --retry alone does not retry a refused connection or a transfer
+# cut off halfway, which are exactly the faults a flaky network produces.
+# Added in curl 7.71; older curls (macOS before 12, RHEL 8) still get --retry.
+if curl --retry-all-errors --version >/dev/null 2>&1; then
+    RETRY_ALL="--retry-all-errors"
+else
+    RETRY_ALL=""
+fi
+
+# download <step> <url> <dest> [extra curl args...]
+#
+# Every request the installer makes goes through here, so every one of them
+# has a connect timeout, a stall limit and retries, and every failure says
+# which step it was, which URL, why, and where the manual route is.
+download() {
+    _step="$1"
+    _url="$2"
+    _dest="$3"
+    shift 3
+
+    _rc=0
+    # shellcheck disable=SC2086 # RETRY_ALL is empty or one flag
+    curl -fsSL \
+        --connect-timeout "$CONNECT_TIMEOUT" \
+        --retry "$RETRIES" --retry-delay 2 $RETRY_ALL \
+        "$@" \
+        -o "$_dest" "$_url" || _rc=$?
+
+    if [ "$_rc" -ne 0 ]; then
+        error ""
+        error "  Install failed while ${_step}."
+        error "  URL:    ${_url}"
+        error "  Reason: $(curl_reason "$_rc") (tried $((RETRIES + 1)) times)"
+        error ""
+        error "  Nothing was installed. Try again in a minute, or install manually:"
+        error "  ${MANUAL_INSTALL_URL}"
+        exit 1
+    fi
+}
+
 get_latest_version() {
+    _latest="${TMP_INSTALL_DIR}/latest.json"
+    download "fetching the latest version" "${BASE_URL}/latest.json" "$_latest" \
+        --max-time "$STALL"
+
     # Anchored on the key rather than "last quoted token on the line". The old
     # form (inherited from the GitHub API version) used a greedy `.*"` and so
     # returned whatever quoted string came LAST on the matching line — on
@@ -78,11 +156,11 @@ get_latest_version() {
     # emptiness check below to die on a 404 much later. jq pretty-prints
     # latest.json today, so this was latent, but a parser that depends on the
     # producer's whitespace is a parser waiting to break.
-    VERSION=$(curl -fsSL "${BASE_URL}/latest.json" \
-        | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
+    VERSION=$(sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$_latest" \
         | head -n1)
     if [ -z "$VERSION" ]; then
-        error "Failed to fetch latest version from ${BASE_URL}/latest.json"
+        error "No tag_name in ${BASE_URL}/latest.json — cannot tell which version to install."
+        error "Install manually instead: ${MANUAL_INSTALL_URL}"
         exit 1
     fi
     # Strip leading 'v' for the download URL
@@ -107,10 +185,10 @@ verify_checksum() {
     _archive_name="$2"
     _sums="${TMP_INSTALL_DIR}/checksums.txt"
 
-    if ! curl -fsSL "${BASE_URL}/checksums.txt" -o "$_sums"; then
-        error "Failed to fetch ${BASE_URL}/checksums.txt — refusing to install unverified."
-        exit 1
-    fi
+    # Fail-closed: download() exits on any failure, so nothing unverified is
+    # ever extracted.
+    download "fetching checksums.txt to verify the download" \
+        "${BASE_URL}/checksums.txt" "$_sums" --max-time "$STALL"
 
     # goreleaser writes "<sha256>  <name>"; the name is occasionally prefixed
     # with "*" for binary mode.
@@ -142,15 +220,17 @@ verify_checksum() {
 }
 
 install_dibbla() {
+    TMP_INSTALL_DIR=$(mktemp -d)
+    trap 'rm -rf "$TMP_INSTALL_DIR"' EXIT
+
+    info "Checking latest version..."
     get_latest_version
     ARCHIVE_NAME="${BINARY}_${VERSION_NUM}_${OS}_${ARCH}.tar.gz"
     DOWNLOAD_URL="${BASE_URL}/latest/${ARCHIVE_NAME}"
 
-    TMP_INSTALL_DIR=$(mktemp -d)
-    trap 'rm -rf "$TMP_INSTALL_DIR"' EXIT
-
     info "Downloading ${BINARY} ${VERSION} for ${OS}/${ARCH}..."
-    curl -fsSL "$DOWNLOAD_URL" -o "${TMP_INSTALL_DIR}/${ARCHIVE_NAME}"
+    download "downloading ${ARCHIVE_NAME}" "$DOWNLOAD_URL" "${TMP_INSTALL_DIR}/${ARCHIVE_NAME}" \
+        --speed-limit 1024 --speed-time "$STALL" --max-time "$ARCHIVE_MAX_TIME"
 
     info "Verifying..."
     verify_checksum "${TMP_INSTALL_DIR}/${ARCHIVE_NAME}" "$ARCHIVE_NAME"
