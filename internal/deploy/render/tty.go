@@ -326,6 +326,9 @@ func (t *TTY) finalize() {
 		line += t.paint("  ·  connect: ", colorDim) + t.paint(mcpConnectCommand(server), colorBright)
 		t.prop("mcp", line)
 	}
+	if len(t.result.ConnectorSkills) > 0 {
+		t.prop("skills", t.paint(connectorSkillsLine(t.result.ConnectorSkills), colorDim))
+	}
 	for _, server := range t.result.MCPWithdrawn {
 		t.prop("mcp", t.paint("withdrawn as MCP: ", colorDim)+t.paint(server, colorBright+colorBold)+t.paint("  ·  its mcp: line left the manifest; the address no longer answers and the name is free", colorDim))
 	}

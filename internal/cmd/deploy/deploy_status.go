@@ -249,6 +249,7 @@ func operationDeployResult(res *apps.OperationResult) *render.DeployResult {
 		MCPPublished:    res.MCPPublished,
 		MCPNotice:       res.MCPNotice,
 		MCPWithdrawn:    res.MCPWithdrawn,
+		ConnectorSkills: res.ConnectorSkills,
 		RemovedServices: res.RemovedServices,
 		ServicesNotice:  res.ServicesNotice,
 		Warnings:        res.Warnings,

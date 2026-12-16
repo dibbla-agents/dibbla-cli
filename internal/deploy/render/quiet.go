@@ -55,6 +55,9 @@ func (q *Quiet) OnDone() int {
 		for _, server := range q.result.MCPPublished {
 			fmt.Fprintf(q.out, "· %s\n", q.result.mcpPublishedLine(server))
 		}
+		if len(q.result.ConnectorSkills) > 0 {
+			fmt.Fprintf(q.out, "· %s\n", connectorSkillsLine(q.result.ConnectorSkills))
+		}
 		for _, server := range q.result.MCPWithdrawn {
 			fmt.Fprintf(q.out, "· %s\n", mcpWithdrawnLine(server))
 		}

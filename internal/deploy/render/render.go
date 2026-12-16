@@ -82,6 +82,9 @@ type DeployResult struct {
 	// MCPWithdrawn names the tool servers this deploy stopped publishing:
 	// their `mcp:` line left the manifest (DIB-1225).
 	MCPWithdrawn []string `json:"mcp_withdrawn,omitempty"`
+	// ConnectorSkills names the skills from skills/ that the app's
+	// Connectors now carry on their Connector MCP address (DIB-3293).
+	ConnectorSkills []string `json:"connector_skills,omitempty"`
 	// MCPAddresses maps a published server to its MCP address, filled in by
 	// the CLI from the installation it is signed in to; the server only
 	// sends names. Absent when the address cannot be derived.
@@ -286,6 +289,12 @@ func (r *DeployResult) mcpPublishedLine(server string) string {
 		line += "  ·  " + addr
 	}
 	return line + "  ·  connect: " + mcpConnectCommand(server)
+}
+
+// connectorSkillsLine is the statement for the skills a deploy delivered
+// with its Connectors (DIB-3293).
+func connectorSkillsLine(skills []string) string {
+	return "Connector skills: " + strings.Join(skills, ", ") + " (served to the Connector's users with its tools)"
 }
 
 // mcpWithdrawnLine is the statement for a server the deploy stopped
