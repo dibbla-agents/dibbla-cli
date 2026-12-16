@@ -1,8 +1,12 @@
 package apps
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -30,6 +34,8 @@ type GitHubMirror struct {
 	LastSyncedCommitSHA string     `json:"last_synced_commit_sha,omitempty"`
 	LastError           string     `json:"last_error,omitempty"`
 	PendingCommitSHA    string     `json:"pending_commit_sha,omitempty"`
+	// NextStep is the server's words for what to do about a failed or paused mirror.
+	NextStep string `json:"next_step,omitempty"`
 }
 
 // GitHubRepoRe is owner/name as GitHub allows it; deploy-api checks again.
@@ -134,5 +140,41 @@ func (s *Source) Lines() []string {
 		}
 		lines = append(lines, "Waiting to copy "+sha)
 	}
+	if g.NextStep != "" {
+		lines = append(lines, "Next step: "+g.NextStep)
+	}
 	return lines
+}
+
+// DeployFromGitHub starts a deploy of ref from the GitHub repository the app
+// is linked to (`dibbla deploy --from-github`, DIB-3314). An empty ref is the
+// linked branch. The answer is the deploy operation `deploy status` follows.
+func DeployFromGitHub(apiURL, apiToken, alias, ref, message, idempotencyKey string) (*Operation, error) {
+	body, _ := json.Marshal(map[string]string{"ref": ref, "commit_message": message})
+	endpoint := strings.TrimSuffix(apiURL, "/") + "/api/deploy/deployments/" + url.PathEscape(alias) + "/deploy-from-github"
+	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+apiToken)
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", idempotencyKey)
+	resp, err := (&http.Client{Timeout: 60 * time.Second}).Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("request failed: %w", err)
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("read response: %w", err)
+	}
+	if resp.StatusCode != http.StatusAccepted && resp.StatusCode != http.StatusOK {
+		return nil, statusError(resp.StatusCode, raw)
+	}
+	var op Operation
+	if err := json.Unmarshal(raw, &op); err != nil || op.OperationID == "" {
+		return nil, fmt.Errorf("unexpected answer from the server")
+	}
+	return &op, nil
 }

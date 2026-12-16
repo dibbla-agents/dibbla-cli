@@ -182,6 +182,10 @@ func init() {
 }
 
 func runDeploy(cmd *cobra.Command, args []string) {
+	if cmd.Flags().Changed("from-github") {
+		runDeployFromGitHubCmd(cmd, args)
+		return
+	}
 	cfg := config.Load()
 	requireToken(cfg)
 
