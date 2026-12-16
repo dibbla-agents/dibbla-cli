@@ -112,9 +112,9 @@ The generic `In` and `Out` types drive automatic JSON schema generation — the 
 
 `SimpleFunction` does **not** expose `WithCacheTTL`; if you need caching, upgrade to `Function`.
 
-### 5.1a Function annotations — reads run without an approval prompt (≥ v0.0.29)
+### 5.1a Function annotations — mark reads so clients can run them without asking (≥ v0.0.29)
 
-Declare what a call does, on either builder. Through Connector MCP, Claude Code, Codex and similar clients run a read-only function without asking and still ask before a destructive one.
+Declare what a call does, on either builder. Connector MCP marks each tool with it; a client that uses the marking can run a read-only function without asking, and a destructive one stays marked as such. Whether a client asks at all is its own setting (Claude Code runs marked reads without asking in plan mode and asks for every tool in its default mode), so never promise the person that no dialog appears.
 
 ```go
 sdk.NewSimpleFunction[In, Out]("find_customer", "1.0.0", "Find a customer").
