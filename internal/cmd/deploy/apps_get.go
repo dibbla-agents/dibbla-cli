@@ -135,6 +135,14 @@ func runAppsGetCore(stdout, stderr io.Writer, apiURL, apiToken, alias string, ou
 	if dep.Error != "" {
 		fmt.Fprintf(stdout, "   Error:    %s\n", dep.Error)
 	}
+	// Where the code lives and which way it is copied (DIB-3314).
+	for i, line := range dep.Source.Lines() {
+		label := "   Source:   "
+		if i > 0 {
+			label = "             "
+		}
+		fmt.Fprintln(stdout, label+line)
+	}
 	printSecurity(stdout, alias, dep)
 	if len(dep.Services) > 0 {
 		fmt.Fprintln(stdout)
