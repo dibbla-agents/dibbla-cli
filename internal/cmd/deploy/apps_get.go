@@ -143,6 +143,9 @@ func runAppsGetCore(stdout, stderr io.Writer, apiURL, apiToken, alias string, ou
 		}
 		fmt.Fprintln(stdout, label+line)
 	}
+	if dep.Source != nil {
+		fmt.Fprintln(stdout, "             read it with: dibbla clone "+alias)
+	}
 	printSecurity(stdout, alias, dep)
 	if len(dep.Services) > 0 {
 		fmt.Fprintln(stdout)
