@@ -367,3 +367,31 @@ func TestExtractPublic(t *testing.T) {
 		}
 	}
 }
+
+// DIB-3285: volumes get a note that they are Business and that dibbla
+// preview checks the plan — a note, never an error: the plan is not known
+// locally, and an app that already has volumes keeps them.
+func TestValidate_VolumesGetAPlanNote(t *testing.T) {
+	for name, tc := range map[string]struct {
+		yaml string
+		note bool
+	}{
+		"volumes":    {"version: 1\nservices:\n  web:\n    build: .\n    port: 3000\n    public: true\n    volumes:\n      - path: /data\n        size: 1Gi\n", true},
+		"stateful":   {"version: 1\nservices:\n  web:\n    build: .\n    port: 3000\n    public: true\n    stateful: true\n    volumes:\n      - path: /data\n        size: 1Gi\n", true},
+		"no volumes": {"version: 1\nservices:\n  web:\n    build: .\n    port: 3000\n    public: true\n    writable_paths: [/tmp]\n", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			resetFlags()
+			dir := t.TempDir()
+			writeManifest(t, dir, "dibbla.yaml", tc.yaml)
+			var stdout, stderr bytes.Buffer
+			if code := runValidate(&stdout, &stderr, []string{dir}); code != 0 {
+				t.Fatalf("exit %d, stderr=%q", code, stderr.String())
+			}
+			got := strings.Contains(stdout.String(), "volumes are part of Business; 'dibbla preview' checks your plan")
+			if got != tc.note {
+				t.Errorf("note = %v, want %v:\n%s", got, tc.note, stdout.String())
+			}
+		})
+	}
+}
