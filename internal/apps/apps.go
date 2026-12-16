@@ -74,6 +74,9 @@ type Deployment struct {
 	// its findings last changed, the maintenance agent's standing. GET only;
 	// nil from a server that predates it.
 	Security *Security `json:"security,omitempty"`
+	// Source is where the app's code lives and whether it is mirrored to
+	// GitHub (DIB-3314). Nil from a server that predates it.
+	Source *Source `json:"source,omitempty"`
 }
 
 // Security mirrors deploy-api's `security` on GET /deployments/{alias}.
