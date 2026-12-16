@@ -1,5 +1,5 @@
 {
-  "contract_version": "1.3.1",
+  "contract_version": "1.3.2",
   "kind": "dibbla.platform.capabilities",
   "description": "Every relevant Dibbla operation with exactly one state. A capability belongs in /platform only when a stable API backs it, it needs no caller filesystem, keyring, TTY or external binary, and it either finishes promptly or returns a durable pollable ID.",
   "states": [
@@ -1282,6 +1282,40 @@
       "note": "DIB-843. `dibbla domains remove` is the domain_remove field of platform_app_config_update: the custom hostname is removed at the edge first and then from the registry; the customer's own DNS record is theirs and is never touched. Not destructive in the contract's sense — adding the hostname again starts a fresh verification and nothing that cannot be recreated is lost — so it is a write under the app write scope, not a plan/execute pair. A hostname the application does not hold is the one absence answer.",
       "cli_commands": [
         "domains remove"
+      ]
+    },
+    {
+      "id": "platform.apps.source.read",
+      "title": "Read where an application's code lives and which way it is mirrored",
+      "state": "remote-read",
+      "scopes": [
+        "platform:apps:read"
+      ],
+      "auth": "oauth",
+      "mcp_toolset": "/platform",
+      "mcp_tool": "platform_apps",
+      "note": "DIB-3314, on deploy-api's `source` on GET /deployments/{alias}. Every deploy is a commit in the application's own Git history at Dibbla (Dibbla Git), which is the source of truth; a GitHub mirror copies each new commit one way to a repository and branch. The application overview says which, with the mirror's state (active, paused, failed with the reason), the last sync and its commit, and a commit waiting to be copied. `dibbla apps mirror show` and the Source line of `dibbla apps get` are the same read. Anyone who sees the application reads it; a property of the application, so no tool of its own.",
+      "cli_commands": [
+        "apps mirror show"
+      ]
+    },
+    {
+      "id": "platform.apps.github_mirror",
+      "title": "Link, unlink, pause, resume or retry an application's GitHub mirror",
+      "state": "remote-write",
+      "scopes": [
+        "platform:apps:write"
+      ],
+      "auth": "oauth",
+      "mcp_toolset": "/platform",
+      "mcp_tool": "platform_app_config_update",
+      "note": "DIB-3314, on deploy-api's /deployments/{alias}/vcs/mirror routes. The github_mirror field of platform_app_config_update: action=link with repo (owner/name) and an optional branch (default main) starts or moves the one-way copy; unlink stops it and leaves the GitHub repository as it is; pause, resume and retry act on the existing one. Owners and admins only, as in the console. The organization's GitHub connection (the GitHub App installation) is made once in the console, because it is a GitHub consent page in a browser; until then link answers that GitHub is not connected and where to connect it. A repository the App cannot reach is refused at link, not at the first copy. Made without other changes in the same call.",
+      "cli_commands": [
+        "apps mirror link",
+        "apps mirror unlink",
+        "apps mirror pause",
+        "apps mirror resume",
+        "apps mirror retry"
       ]
     },
     {
