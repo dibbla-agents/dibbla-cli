@@ -149,8 +149,14 @@ func runAppsGetCore(stdout, stderr io.Writer, apiURL, apiToken, alias string, ou
 				fmt.Fprintf(stdout, " (stateful)")
 			}
 			fmt.Fprintln(stdout)
+			if line := restartsLine(svc.Restarts); line != "" {
+				fmt.Fprintf(stdout, "     %-20s %s\n", "", line)
+			}
 		}
+	} else if line := restartsLine(dep.Restarts); line != "" {
+		fmt.Fprintf(stdout, "   Restarts: %s\n", line)
 	}
+	printOutOfMemory(stdout, alias, dep)
 	printAppEnv(stdout, apiURL, apiToken, alias)
 	tip.Print(stderr)
 	return 0
