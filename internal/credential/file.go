@@ -230,8 +230,20 @@ func DeleteTokenFile() error {
 // The two were briefly the same function. On Linux that made `dibbla logout`
 // swallow a keyring delete that had genuinely failed, since the loose rule
 // treats an unrecognised Linux error as "no keyring here".
+//
+// One message is absence by definition rather than by guess: D-Bus answering
+// that no service provides org.freedesktop.secrets means there is a session
+// bus but no keyring daemon to activate, so nothing was ever stored there.
+// Headless Linux machines — where `dibbla login --device` is used — answer
+// exactly this, and logout must not fail on them (DIB-3315).
 func IsKeyringAbsent(err error) bool {
-	return err != nil && errors.Is(err, ErrKeyringUnavailable)
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, ErrKeyringUnavailable) {
+		return true
+	}
+	return strings.Contains(err.Error(), "org.freedesktop.secrets was not provided by any .service files")
 }
 
 // IsKeyringUnavailable reports whether err means the file store should be used
