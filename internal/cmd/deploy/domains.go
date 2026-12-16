@@ -2,6 +2,7 @@ package deploy
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -55,11 +56,13 @@ var domainsAddCmd = &cobra.Command{
 
 var domainsVerifyCmd = &cobra.Command{
 	Use:   "verify <alias> <hostname>",
-	Short: "Fetch the domain's current status from the edge",
-	Long: `Reads the hostname's live status from the edge provider and says what it
-means: waiting for DNS, issuing the certificate, active, or an error with
-its reason. Run it after creating the CNAME; DNS changes can take a few
-minutes to propagate.`,
+	Short: "Ask the edge to check the domain again and show its status",
+	Long: `Asks the edge provider to check the hostname again now, then shows its
+live status and what it means: waiting for DNS, issuing the certificate,
+active, or an error with its reason, plus the next step and when to verify
+again. Run it after creating the CNAME; DNS changes can take a few minutes
+to propagate. A fresh check is requested at most once a minute per hostname;
+running verify is the way to request one.`,
 	Args: cobra.ExactArgs(2),
 	Run:  runDomainsVerify,
 }
@@ -258,11 +261,18 @@ func runDomainsVerifyCore(stdout, stderr io.Writer, apiURL, apiToken, alias, hos
 	if code != 0 {
 		return code
 	}
-	list, _, err := apps.ListDomains(apiURL, apiToken, alias)
-	if err != nil {
-		return reportAppError(stderr, "domains verify", alias, err)
+	// The server's verify asks the edge to validate again (DIB-3309); a
+	// server without it is read as before, from the listing.
+	d, _, verr := apps.VerifyDomain(apiURL, apiToken, alias, h)
+	var se *apps.StatusError
+	notConnected := errors.As(verr, &se) && se.Code == "DOMAIN_NOT_FOUND"
+	if verr != nil && !notConnected {
+		list, _, err := apps.ListDomains(apiURL, apiToken, alias)
+		if err != nil {
+			return reportAppError(stderr, "domains verify", alias, err)
+		}
+		d = list.FindDomain(h)
 	}
-	d := list.FindDomain(h)
 	if d == nil {
 		fmt.Fprintf(stderr, "%s %s is not connected to '%s'.\n", platform.Icon("❌", "[X]"), h, alias)
 		fmt.Fprintf(stderr, "  hint: dibbla domains add %s %s\n", alias, h)
@@ -290,6 +300,12 @@ func runDomainsVerifyCore(stdout, stderr io.Writer, apiURL, apiToken, alias, hos
 	fmt.Fprintf(stdout, "  Certificate:     %s\n", orDash(d.SSLStatus))
 	for _, e := range d.Errors {
 		fmt.Fprintf(stdout, "  - %s\n", e)
+	}
+	if d.Verify != nil && d.Verify.NextStep != "" {
+		fmt.Fprintf(stdout, "\n  Next step: %s\n", d.Verify.NextStep)
+		if d.Verify.RevalidationError != "" {
+			fmt.Fprintf(stdout, "  (%s)\n", d.Verify.RevalidationError)
+		}
 	}
 	fmt.Fprintln(stdout)
 	printDNSInstruction(stdout, d)
