@@ -162,13 +162,18 @@ To pre-set the token without an interactive prompt, export `DIBBLA_API_TOKEN=<to
 For local use, log in once; your API token is stored securely in the OS credential store (e.g. macOS Keychain):
 
 ```bash
-dibbla login                    # default: https://api.dibbla.com (prompts for token)
+dibbla login                    # default: https://api.dibbla.com (browser, code or token)
+dibbla login --device           # no browser here (SSH, container): approve a code on another device
 dibbla login --api-key TOKEN    # pass token on the command line
-dibbla login api.dibbla.net     # use a different API endpoint
+dibbla login api.example.com    # use a different API endpoint
 dibbla logout                   # remove stored credentials
 ```
 
-In CI, set environment variables instead of using `login`:
+On a machine without a browser — over SSH, in a container — `dibbla login` logs in with a code:
+it prints a short code and an address. Open the address on your laptop or phone, sign in,
+check the code and approve; the terminal finishes on its own.
+
+In CI and other automation, where nobody is there to approve a login, set environment variables instead of using `login`:
 
 - `DIBBLA_API_TOKEN` (required for API commands)
 - `DIBBLA_API_URL` (optional; default is `https://api.dibbla.com`)

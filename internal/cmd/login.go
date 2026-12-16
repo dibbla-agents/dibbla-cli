@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -32,6 +33,7 @@ type acquiredCredential struct {
 var (
 	loginAPIKey     string
 	loginBrowser    bool
+	loginDevice     bool
 	loginAPIURL     string
 	loginWriteEnv   bool
 	loginNoKeychain bool
@@ -85,15 +87,26 @@ By default uses https://api.dibbla.com. To target a different endpoint:
   dibbla login api.dibbla.net                  # positional arg
   dibbla login --api-url https://api.dibbla.net  # --api-url flag (mutually exclusive with positional)
 
-Three ways to provide the token:
-  (interactive)        Run in a real terminal; pick "Log in with browser" or "Paste an API token".
-                       Over SSH the picker auto-routes to "Paste an API token" — see below.
-  --browser            Skip the interactive menu and go straight to browser-based OAuth.
-                       Works in non-TTY contexts (Claude Code ! prefix, scripted shells,
-                       agentic tooling) when this machine has a local browser. Refuses over
-                       SSH: the OAuth callback uses a localhost server on this host, which
-                       the laptop's browser cannot reach. Use --api-key instead.
-  --api-key <token>    Provide a pre-generated token; works in any context.
+Ways to log in:
+  (interactive)        Run in a real terminal and pick "Log in with browser",
+                       "Log in with a code" or "Paste an API token".
+  --browser            Skip the menu and go straight to browser login. Works in non-TTY
+                       contexts (Claude Code ! prefix, scripted shells, agentic tooling)
+                       when this machine has a local browser. Not over SSH: the login
+                       returns to a localhost server on this host, which the browser on
+                       your laptop cannot reach.
+  --device             Log in with a code: the CLI prints a short code and an address.
+                       Open the address on any device where you are signed in (your
+                       laptop, your phone), check the code and approve. For SSH sessions,
+                       containers and remote machines without a browser. Chosen
+                       automatically over SSH and when no browser can be opened.
+  --api-key <token>    Provide an API token you created in the web UI; works anywhere.
+
+CI and other automation (no person to approve a login):
+  Create an API token in the web UI under API keys and set it as DIBBLA_API_TOKEN
+  (and DIBBLA_API_URL for another instance) in the job's environment or ./.env.
+  Every dibbla command reads it; no login step is needed. Or run
+  dibbla login --api-key "$DIBBLA_API_TOKEN" --no-keychain to check it.
 
 Persistence:
   (default)            Token + URL stored in the OS keyring (macOS Keychain, Windows
@@ -106,8 +119,8 @@ Persistence:
                        installed. Combine with --write-env to persist credentials
                        to the project's .env instead.
 
-In CI, set DIBBLA_API_TOKEN (and optionally DIBBLA_API_URL) in the shell environment or
-./.env — the CLI reads both, and login is not required.`,
+Device login and browser login open a CLI session that lasts while you use it (it ends
+after 30 days unused, or 90 days at most); dibbla logout ends it.`,
 	Args: cobra.MaximumNArgs(1),
 	Run:  runLogin,
 }
@@ -115,6 +128,7 @@ In CI, set DIBBLA_API_TOKEN (and optionally DIBBLA_API_URL) in the shell environ
 func init() {
 	loginCmd.Flags().StringVar(&loginAPIKey, "api-key", "", "API token (if omitted, you will be prompted)")
 	loginCmd.Flags().BoolVar(&loginBrowser, "browser", false, "Use browser-based OAuth directly; works in non-TTY contexts (Claude Code, agentic tools)")
+	loginCmd.Flags().BoolVar(&loginDevice, "device", false, "Log in with a code you approve on another device (SSH, containers, machines without a browser)")
 	loginCmd.Flags().StringVar(&loginAPIURL, "api-url", "", "API endpoint URL (alternative to the positional arg; mutually exclusive with it)")
 	loginCmd.Flags().BoolVar(&loginWriteEnv, "write-env", false, "After validation, write DIBBLA_API_TOKEN + DIBBLA_API_URL to ./.env and ensure .env is in ./.gitignore")
 	loginCmd.Flags().BoolVar(&loginNoKeychain, "no-keychain", false, "Do not persist credentials to the OS keyring — useful on cloud VMs / SSH where keyring services are not installed")
@@ -163,6 +177,19 @@ func runLogin(cmd *cobra.Command, args []string) {
 	}
 
 	token := cred.Token
+	if token == "" && loginBrowser && loginDevice {
+		fmt.Printf("%s Error: choose one of --browser and --device\n", platform.Icon("❌", "[X]"))
+		os.Exit(1)
+	}
+	if token == "" && loginDevice {
+		session, err := deviceLogin(baseURL)
+		if err != nil {
+			fmt.Printf("%s Error: %v\n", platform.Icon("❌", "[X]"), err)
+			os.Exit(1)
+		}
+		cred = acquiredCredential{Token: strings.TrimSpace(session.Token), SessionID: session.ID}
+		token = cred.Token
+	}
 	if token == "" && loginBrowser {
 		// Over SSH the localhost-callback browser flow can't complete —
 		// the callback URL points at this host's loopback, not the
@@ -170,10 +197,11 @@ func runLogin(cmd *cobra.Command, args []string) {
 		// hanging for 5 minutes on a callback that will never arrive.
 		if auth.IsSSHSession() {
 			fmt.Printf("%s --browser cannot complete login over SSH.\n"+
-				"  The OAuth callback uses a localhost server on this host,\n"+
+				"  The login returns to a localhost server on this host,\n"+
 				"  which your laptop's browser cannot reach. Use either:\n\n"+
+				"    dibbla login --device               (approve a code on your laptop or phone)\n"+
 				"    dibbla login --api-key <token>      (%s)\n"+
-				"    DIBBLA_API_TOKEN=<token> dibbla ... (any subsequent dibbla command)\n",
+				"    DIBBLA_API_TOKEN=<token> dibbla ... (CI and automation)\n",
 				platform.Icon("❌", "[X]"), mintTokenAt(baseURL))
 			os.Exit(1)
 		}
@@ -316,44 +344,41 @@ func writeEnvAndGitignore(token, baseURL string) error {
 // acquireToken presents the user with a choice of login methods and returns an API token.
 func acquireToken(baseURL string) (acquiredCredential, error) {
 	interactive := isatty.IsTerminal(os.Stdin.Fd()) || isatty.IsCygwinTerminal(os.Stdin.Fd())
-	if !interactive {
-		// Tailor the recovery options to context. Over SSH, --browser
-		// is not a viable suggestion (the callback can't reach the
-		// user's laptop) — leave it out so we don't lead the user
-		// into a 5-minute timeout.
-		if auth.IsSSHSession() {
-			return acquiredCredential{}, fmt.Errorf("non-interactive SSH session detected. Use one of:\n"+
-				"  --api-key TOK     pass a token (%s)\n"+
-				"  env DIBBLA_API_TOKEN=...   for headless CI", mintTokenAt(baseURL))
+
+	// No browser can reach this machine's loopback — an SSH session, or a
+	// Linux box without a desktop. Log in with a code instead (DIB-3315): it
+	// needs no stdin and no browser here, so it suits a remote terminal and an
+	// agent's shell alike. Before device login this branch could only ask for
+	// a pasted API token, or refuse outright when non-interactive.
+	if reason := noLocalBrowser(); reason != "" {
+		fmt.Printf("%s %s — logging in with a code instead.\n"+
+			"  (In CI, set DIBBLA_API_TOKEN instead; or use --api-key <token>.)\n\n",
+			platform.Icon("ℹ", "[i]"), reason)
+		session, err := runDeviceLogin(baseURL)
+		if err != nil {
+			return acquiredCredential{}, err
 		}
-		return acquiredCredential{}, fmt.Errorf("non-interactive terminal detected. Use one of:\n"+
-			"  --browser         opens your browser (works in Claude Code, agentic shells, CI with a browser)\n"+
-			"  --api-key TOK     pass a token (%s)\n"+
-			"  env DIBBLA_API_TOKEN=...   for headless CI", mintTokenAt(baseURL))
+		return acquiredCredential{Token: session.Token, SessionID: session.ID}, nil
 	}
 
-	// Over SSH, browser login can't complete (localhost callback can't
-	// reach the user's laptop). Skip the picker and route to the
-	// paste-token flow with a one-line explanation so the user knows
-	// why their usual choice isn't being offered.
-	if auth.IsSSHSession() {
-		fmt.Printf("%s SSH session detected — browser login isn't viable here.\n"+
-			"  The OAuth callback uses a localhost server on this host,\n"+
-			"  which your laptop's browser can't reach. Paste an API\n"+
-			"  token instead (%s).\n\n",
-			platform.Icon("ℹ", "[i]"), mintTokenAt(baseURL))
-		return pastedCredential(baseURL)
+	if !interactive {
+		return acquiredCredential{}, fmt.Errorf("non-interactive terminal detected. Use one of:\n"+
+			"  --browser         opens your browser (works in Claude Code, agentic shells)\n"+
+			"  --device          prints a code to approve on any device where you are signed in\n"+
+			"  --api-key TOK     pass a token (%s)\n"+
+			"  env DIBBLA_API_TOKEN=...   for CI and automation", mintTokenAt(baseURL))
 	}
 
 	const (
 		optBrowser  = "Log in with browser"
+		optDevice   = "Log in with a code (approve on another device)"
 		optAPIToken = "Paste an API token"
 	)
 
 	var method string
 	prompt := &survey.Select{
 		Message: "How would you like to log in?",
-		Options: []string{optBrowser, optAPIToken},
+		Options: []string{optBrowser, optDevice, optAPIToken},
 	}
 	if err := survey.AskOne(prompt, &method); err != nil {
 		return acquiredCredential{}, err
@@ -362,6 +387,12 @@ func acquireToken(baseURL string) (acquiredCredential, error) {
 	switch method {
 	case optBrowser:
 		session, err := browserLogin(baseURL)
+		if err != nil {
+			return acquiredCredential{}, err
+		}
+		return acquiredCredential{Token: session.Token, SessionID: session.ID}, nil
+	case optDevice:
+		session, err := deviceLogin(baseURL)
 		if err != nil {
 			return acquiredCredential{}, err
 		}
@@ -436,6 +467,59 @@ func reusableContextCredential(baseURL string) (string, bool) {
 	return name, true
 }
 
+// noLocalBrowserReason says why the browser flow cannot work on this machine,
+// or "" when it can. Over SSH the browser is on the other side of the
+// connection; on Linux without $DISPLAY/$WAYLAND_DISPLAY there is none.
+// Seams for tests: which machine this is, and the device flow itself.
+var (
+	noLocalBrowser = noLocalBrowserReason
+	runDeviceLogin = deviceLogin
+)
+
+func noLocalBrowserReason() string {
+	if auth.IsSSHSession() {
+		return "SSH session detected, so a browser cannot reach this machine"
+	}
+	if !auth.HasGraphicalSession() {
+		return "No browser available on this machine"
+	}
+	return ""
+}
+
+// deviceLogin is `dibbla login --device` (DIB-3315): print a code and an
+// address, wait for the person to approve it on another device.
+func deviceLogin(apiBaseURL string) (*auth.CLISession, error) {
+	flow := &auth.DeviceFlow{APIBaseURL: apiBaseURL}
+	ctx := context.Background()
+	dc, err := flow.Start(ctx, auth.DeviceName())
+	if errors.Is(err, auth.ErrDeviceUnsupported) {
+		return nil, fmt.Errorf("%s does not support logging in with a code yet.\n"+
+			"  Use dibbla login --api-key <token> (%s),\n"+
+			"  or set DIBBLA_API_TOKEN", apiBaseURL, mintTokenAt(apiBaseURL))
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	fmt.Printf("%s To log in, open this address on any device where you are signed in:\n\n"+
+		"    %s\n\n"+
+		"  and enter the code:\n\n"+
+		"    %s\n\n",
+		platform.Icon("🔑", "[>]"), dc.VerificationURI, dc.UserCode)
+	if dc.VerificationURIComplete != "" {
+		fmt.Printf("  Or open %s\n  and check that it shows the same code.\n\n", dc.VerificationURIComplete)
+	}
+	fmt.Printf("Waiting for approval... the code is valid for %d minutes (press Ctrl+C to cancel)\n",
+		(dc.ExpiresIn+59)/60)
+
+	session, err := flow.Poll(ctx, dc)
+	if err != nil {
+		return nil, err
+	}
+	fmt.Printf("%s Approved.\n", platform.Icon("✅", "[OK]"))
+	return session, nil
+}
+
 // browserLogin performs the browser-based OAuth login flow.
 func browserLogin(apiBaseURL string) (*auth.CLISession, error) {
 	// Derive the app URL for the auth UI.
@@ -507,8 +591,8 @@ func browserLogin(apiBaseURL string) (*auth.CLISession, error) {
 	// down the listener. The grace timer inside StartCallbackServer
 	// alone is bypassed: defer shutdown() runs as soon as this function
 	// returns — right after token exchange, ~1s — well before the
-	// timer fires. Long term: switch to OAuth Device Authorization Flow
-	// to eliminate the localhost callback entirely.
+	// timer fires. Machines where the callback cannot work at all use
+	// device login instead (deviceLogin, DIB-3315).
 	time.Sleep(auth.CallbackGracePeriod)
 
 	return session, nil

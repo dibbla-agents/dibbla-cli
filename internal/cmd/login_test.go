@@ -1,19 +1,36 @@
 package cmd
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/dibbla-agents/dibbla-cli/internal/auth"
 )
 
+// stubMachine makes acquireToken see a machine with or without a local
+// browser, and records whether it fell back to device login — so these tests
+// never depend on the host's $DISPLAY or reach a real server.
+func stubMachine(t *testing.T, noBrowserReason string) *int {
+	t.Helper()
+	origReason, origDevice := noLocalBrowser, runDeviceLogin
+	t.Cleanup(func() { noLocalBrowser, runDeviceLogin = origReason, origDevice })
+	calls := 0
+	noLocalBrowser = func() string { return noBrowserReason }
+	runDeviceLogin = func(string) (*auth.CLISession, error) {
+		calls++
+		return &auth.CLISession{ID: "cs_1", Token: "ds_abc"}, nil
+	}
+	return &calls
+}
+
 // TestAcquireToken_NonInteractiveError_MentionsAllOptions verifies that the
-// TTY-check error surfaces all three opt-out paths (--browser, --api-key,
-// env var) so users invoking from Claude Code or other non-TTY shells can
-// recover without reading docs.
+// TTY-check error, on a machine that has a browser, surfaces every way out
+// (--browser, --device, --api-key, env var) so users invoking from Claude
+// Code or other non-TTY shells can recover without reading docs.
 func TestAcquireToken_NonInteractiveError_MentionsAllOptions(t *testing.T) {
-	// Force the non-SSH branch so this test exercises the
-	// general-purpose error message regardless of where it runs.
-	t.Setenv("SSH_CONNECTION", "")
-	t.Setenv("SSH_TTY", "")
+	calls := stubMachine(t, "")
 
 	// In `go test`, stdin is not a TTY by default, so acquireToken returns
 	// the error path we want to assert on.
@@ -21,8 +38,11 @@ func TestAcquireToken_NonInteractiveError_MentionsAllOptions(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected acquireToken to reject non-TTY stdin")
 	}
+	if *calls != 0 {
+		t.Fatal("a machine with a browser must not fall back to device login on its own")
+	}
 	msg := err.Error()
-	for _, want := range []string{"--browser", "--api-key", "DIBBLA_API_TOKEN"} {
+	for _, want := range []string{"--browser", "--device", "--api-key", "DIBBLA_API_TOKEN"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("error message missing %q hint:\n%s", want, msg)
 		}
@@ -37,26 +57,63 @@ func TestAcquireToken_NonInteractiveError_MentionsAllOptions(t *testing.T) {
 	}
 }
 
-// TestAcquireToken_NonInteractiveSSH_OmitsBrowserHint verifies that when
-// running over SSH, the recovery message does NOT advertise --browser
-// (which would lead the user into a 5-minute callback timeout) and DOES
-// advertise --api-key plus the env var. This is the headline UX fix
-// for SSH login from v1.2.20 onward.
-func TestAcquireToken_NonInteractiveSSH_OmitsBrowserHint(t *testing.T) {
-	t.Setenv("SSH_CONNECTION", "10.0.0.1 1234 10.0.0.2 22")
-	t.Setenv("SSH_TTY", "")
+// TestAcquireToken_NoBrowserUsesDeviceLogin: over SSH (or on a machine with
+// no browser at all), login no longer refuses or asks for a pasted token — it
+// logs in with a code, interactive or not (DIB-3315).
+func TestAcquireToken_NoBrowserUsesDeviceLogin(t *testing.T) {
+	calls := stubMachine(t, "SSH session detected")
+	cred, err := acquireToken("https://api.dibbla.com")
+	if err != nil {
+		t.Fatalf("acquireToken: %v", err)
+	}
+	if *calls != 1 || cred.Token != "ds_abc" || cred.SessionID != "cs_1" {
+		t.Fatalf("calls=%d cred=%+v, want the device login's session", *calls, cred)
+	}
+}
 
-	_, err := acquireToken("https://api.dibbla.com")
+func TestNoLocalBrowserReason_SSH(t *testing.T) {
+	t.Setenv("SSH_CONNECTION", "10.0.0.1 1234 10.0.0.2 22")
+	if noLocalBrowserReason() == "" {
+		t.Fatal("an SSH session must count as having no local browser")
+	}
+}
+
+// TestDeviceLogin_OlderServerPointsAtAPIToken: a server from before device
+// login answers its own 401 for the unknown route; the CLI must say what to
+// do instead rather than print that body.
+func TestDeviceLogin_OlderServerPointsAtAPIToken(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"error":{"code":"MISSING_IDENTITY","message":"X-User-ID header is required"}}`))
+	}))
+	t.Cleanup(srv.Close)
+	_, err := deviceLogin(srv.URL)
 	if err == nil {
-		t.Fatal("expected acquireToken to reject non-TTY stdin")
+		t.Fatal("expected an error")
 	}
-	msg := err.Error()
-	if strings.Contains(msg, "--browser") {
-		t.Errorf("SSH error message must not advertise --browser:\n%s", msg)
+	for _, want := range []string{"--api-key", "DIBBLA_API_TOKEN"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error missing %q:\n%s", want, err)
+		}
 	}
-	for _, want := range []string{"--api-key", "DIBBLA_API_TOKEN", "/api-keys"} {
-		if !strings.Contains(msg, want) {
-			t.Errorf("error message missing %q hint:\n%s", want, msg)
+	if strings.Contains(err.Error(), "MISSING_IDENTITY") {
+		t.Errorf("error leaks the server's body:\n%s", err)
+	}
+}
+
+// TestLoginFlag_DeviceExists guards the --device flag.
+func TestLoginFlag_DeviceExists(t *testing.T) {
+	f := loginCmd.Flags().Lookup("device")
+	if f == nil || f.Value.Type() != "bool" {
+		t.Fatal("expected a bool --device flag on loginCmd")
+	}
+}
+
+// TestLoginHelp_PointsCIAtAPIToken: the help names the way automation logs in.
+func TestLoginHelp_PointsCIAtAPIToken(t *testing.T) {
+	for _, want := range []string{"--device", "DIBBLA_API_TOKEN", "--api-key", "CI"} {
+		if !strings.Contains(loginCmd.Long, want) {
+			t.Errorf("login help missing %q", want)
 		}
 	}
 }
