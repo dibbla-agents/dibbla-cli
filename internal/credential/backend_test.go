@@ -197,6 +197,9 @@ func TestKeyringAbsentIsStricterThanKeyringUnavailable(t *testing.T) {
 	for _, err := range []error{
 		ErrKeyringUnavailable,
 		fmt.Errorf("the OS keyring did not respond within 2s: %w", ErrKeyringUnavailable),
+		// A session bus with no keyring daemon behind it (DIB-3315: headless
+		// Linux, where logout failed after a device login).
+		errors.New("The name org.freedesktop.secrets was not provided by any .service files"),
 	} {
 		if !IsKeyringAbsent(err) {
 			t.Errorf("IsKeyringAbsent(%v) = false, want true", err)
