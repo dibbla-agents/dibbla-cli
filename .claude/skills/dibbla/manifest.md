@@ -145,8 +145,8 @@ Size `cpu` and `memory` on what the service actually uses: `dibbla apps top <ali
 | `environment` | string-map \| env-map-of-string-maps | no | yes | empty | Env vars; supports `${VAR}` substitution (§ 8) |
 | `command` | list-of-strings | no | no | image default | Overrides the container `CMD` |
 | `entrypoint` | list-of-strings | no | no | image default | Overrides the container `ENTRYPOINT` |
-| `volumes` | list of `{path, size, access?}` | no | no | empty | Per-service PVCs; see § 10 |
-| `stateful` | bool | no | no | `false` | Render as StatefulSet + headless Service; requires at least one volume. See § 10.5 |
+| `volumes` | list of `{path, size, access?}` | no | no | empty | Per-service PVCs; Business only (refused for a new app on Hobby). See § 10 |
+| `stateful` | bool | no | no | `false` | Render as StatefulSet + headless Service; requires at least one volume, so Business only. See § 10.5 |
 | `routes` | list of `{type, port, tls?, hostname?}` | no | no | empty | Externally-routable endpoints. `type: tcp` exposes raw TCP with TLS at the edge; `type: https`/`http` produces a standard Ingress. See § 10.5 |
 | `profiles` | list-of-strings | no | no | empty | Activation gates; see § 7 |
 | `depends_on` | list-of-strings | no | no | empty | Boot ordering hint; rolls out in topological order. References resolve against the manifest, not the post-profile-filter set — so `depends_on: [dep]` with `dep` profile-gated stays valid in all envs; in envs where `dep` is filtered out the hint is a no-op (no error, no boot ordering). For cross-profile dependencies, prefer application-level retry over `depends_on`. |
@@ -417,6 +417,8 @@ NetworkPolicy enforcement requires a CNI that honors it (Calico, Cilium, etc.). 
 ## 10. Volumes
 
 Volumes attach a per-service PersistentVolumeClaim. Mounts are inside the container; the PVC lifecycle follows the deploy.
+
+> **Volumes are part of Business.** On Hobby, a new app with `volumes:` or `stateful: true` is refused (`PLAN_FEATURE_UNAVAILABLE`, feature `volumes`, with the upgrade link); an app that already has volumes keeps them and keeps redeploying. On Hobby, keep the app's data in a managed database (`dibbla db create`) or a storage bucket (`dibbla storage create`) — both are backed up every night, a volume is not — and do not write `volumes:` or `stateful: true`. `dibbla status` shows the organization's plan. See https://docs.dibbla.com/reference/plans.
 
 ```yaml
 services:

@@ -723,6 +723,8 @@ services:
 
 **Shell variable substitution.** `${VAR}` and `${VAR:-default}` in `dibbla.yaml` are resolved from your shell env at `dibbla deploy` time (compose-style). `DIBBLA_*` is reserved for the server's discovery contract — those pass through to the server unchanged regardless of your shell.
 
+**Volumes are part of Business.** On Hobby, a new app with `volumes:` or `stateful: true` is refused (`PLAN_FEATURE_UNAVAILABLE`, feature `volumes`, with the upgrade link); an app that already has volumes keeps them and keeps redeploying. On Hobby, keep the app's data in a managed database (`dibbla db create`) or a storage bucket (`dibbla storage create`) — both are backed up every night, a volume is not — and do not write `volumes:` or `stateful: true`. `dibbla status` shows the organization's plan. See https://docs.dibbla.com/reference/plans.
+
 **Stateful services + TCP routes (F19).** A service with `stateful: true` renders as a Kubernetes StatefulSet plus a headless Service so each pod gets stable per-replica DNS, and each replica owns its own PVC via `volumeClaimTemplates`. Combined with a per-service `routes:` list this lets you expose databases and message brokers over real TLS to your laptop:
 
 ```yaml
