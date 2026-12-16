@@ -60,6 +60,9 @@ type Deployment struct {
 	ReviewSummary string              `json:"review_summary,omitempty"`
 	ServiceCount  int                 `json:"service_count,omitempty"`
 	Services      []DeploymentService `json:"services,omitempty"`
+	// Restarts is the whole app's restarts (DIB-3312); absent from a server
+	// that does not record them.
+	Restarts *RestartStats `json:"restarts,omitempty"`
 	// CommitSHA is the commit on the app's main branch the running revision
 	// was built from (DIB-902). Empty for apps last deployed before the
 	// server recorded it.
@@ -156,6 +159,33 @@ type DeploymentService struct {
 	IsBuilt       bool   `json:"is_built"`
 	Status        string `json:"status,omitempty"`
 	Stateful      bool   `json:"stateful,omitempty"`
+	// Restarts: restarts in the last 24 h and 7 days and how the last one
+	// ended (DIB-3312).
+	Restarts *RestartStats `json:"restarts,omitempty"`
+}
+
+// RestartStats counts restarts of a service's (or an app's) containers and
+// says how the last one ended (DIB-3312). The server keeps every restart
+// after its pod is gone.
+type RestartStats struct {
+	Last24h            int          `json:"last_24h"`
+	Last7d             int          `json:"last_7d"`
+	Last               *RestartView `json:"last,omitempty"`
+	LastOOM            *RestartView `json:"last_oom,omitempty"`
+	MemoryLimitBytes   int64        `json:"memory_limit_bytes,omitempty"`
+	MemoryPeak24hBytes int64        `json:"memory_peak_24h_bytes,omitempty"`
+}
+
+// RestartView is one restart: when the container ended and why.
+type RestartView struct {
+	Service          string    `json:"service"`
+	At               time.Time `json:"at"`
+	Reason           string    `json:"reason,omitempty"`
+	ExitCode         int32     `json:"exit_code"`
+	OOMKilled        bool      `json:"oom_killed"`
+	Summary          string    `json:"summary"`
+	MemoryLimitBytes int64     `json:"memory_limit_bytes,omitempty"`
+	MemoryPeakBytes  int64     `json:"memory_peak_bytes,omitempty"`
 }
 
 // DeploymentStatus represents the status of a deployment.
