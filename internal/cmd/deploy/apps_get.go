@@ -137,7 +137,7 @@ func runAppsGetCore(stdout, stderr io.Writer, apiURL, apiToken, alias string, ou
 	}
 	// Where the code lives and which way it is copied (DIB-3314).
 	for i, line := range dep.Source.Lines() {
-		label := "   Source:   "
+		label := "   Code:     "
 		if i > 0 {
 			label = "             "
 		}

@@ -147,7 +147,7 @@ func runMirrorShowCore(stdout, stderr io.Writer, apiURL, apiToken, alias string,
 		fmt.Fprintf(stdout, "%s This installation keeps no Git history for '%s', so there is nothing to mirror.\n", platform.Icon("ℹ️", "[i]"), alias)
 		return 0
 	}
-	fmt.Fprintf(stdout, "%s Source of '%s':\n", platform.Icon("📦", "[APP]"), alias)
+	fmt.Fprintf(stdout, "%s Code of '%s':\n", platform.Icon("📦", "[APP]"), alias)
 	for _, line := range dep.Source.Lines() {
 		fmt.Fprintf(stdout, "   %s\n", line)
 	}
