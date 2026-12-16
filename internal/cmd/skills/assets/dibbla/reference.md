@@ -1054,7 +1054,7 @@ fail with `DOMAINS_NOT_CONFIGURED` (503) — the feature is off, not a CLI bug.
 | Item | Details |
 |------|---------|
 | **Usage** | `dibbla domains verify <alias> <hostname> [--json]` |
-| **Behaviour** | Fetches the hostname's **live** status from the edge and says what it means in one line: `waiting for DNS — create the CNAME …`, `issuing certificate — …`, `active — serving with a valid certificate`, or `error (…)` with the provider's reason. Not active → the CNAME instruction is printed again. Run it after creating the record; DNS changes can take a few minutes (rarely up to an hour) to propagate. |
+| **Behaviour** | Asks the edge to **check the hostname again now** (at most once a minute per hostname), then shows its live status and what it means in one line: `waiting for DNS — create the CNAME …`, `issuing certificate — …`, `active — serving with a valid certificate`, or `error (…)` with the provider's reason. Not active → a **Next step** line (the record expected, what the edge reports, when to verify again) and the CNAME instruction. Verify *is* the re-check: when DNS is right but an old error remains, run it again after the wait it names — never send the user to Dibbla support to trigger one. Run it after creating the record; DNS changes can take a few minutes (rarely up to an hour) to propagate. |
 | **Exit** | 0 whether or not the hostname is active yet (the status is the answer, read it); 4 when the hostname is not connected to the app (`hint: dibbla domains add …`) |
 | **JSON** | `--json` prints that one hostname's document |
 

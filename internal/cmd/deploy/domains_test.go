@@ -280,6 +280,9 @@ func TestDomainsParked_ListVerifyAddRemove(t *testing.T) {
 		switch {
 		case r.Method == http.MethodGet:
 			_, _ = w.Write([]byte(`{"domains":[` + domainRowParked + `],"cname_target":"cname.dibbla.com","apex_advice":"…"}`))
+		case strings.HasSuffix(r.URL.Path, "/verify"): // a server from before DIB-3309
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte("404 page not found"))
 		case r.Method == http.MethodPost:
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte(strings.Replace(domainRowActive, "app.exempel.se", "shop.exempel.se", -1)))
@@ -338,5 +341,57 @@ func TestDNSHostLabel(t *testing.T) {
 		if got := dnsHostLabel(d); got != tc.want {
 			t.Errorf("dnsHostLabel(%q)=%q want %q", tc.name, got, tc.want)
 		}
+	}
+}
+
+// DIB-3309: verify asks the server to have the edge check again (POST
+// …/{hostname}/verify) and prints the server's next step — the record
+// expected, what the edge reports and when to verify again — so neither a
+// person nor an agent needs support to get a stale status re-checked.
+func TestDomainsVerify_AsksForAFreshCheckAndPrintsTheNextStep(t *testing.T) {
+	var calls []string
+	srv := domainsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.Method+" "+r.URL.Path)
+		switch {
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/www.exempel.se/verify"):
+			_, _ = w.Write([]byte(`{"hostname":"www.exempel.se","status":"pending","ssl_status":"pending_validation","active":false,
+				"errors":["custom hostname does not CNAME to this zone."],
+				"dns":{"type":"CNAME","name":"www.exempel.se","target":"cname.dibbla.com","record":"www.exempel.se CNAME cname.dibbla.com"},
+				"verify":{"revalidation_requested":true,"retry_after_seconds":120,"next_step":"A fresh check was requested from the edge just now. Waiting for DNS: the edge has not yet seen www.exempel.se CNAME cname.dibbla.com; run verify again in 2 minutes."}}`))
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/verify"):
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error":{"code":"DOMAIN_NOT_FOUND","message":"domain is not registered on myapp"}}`))
+		default:
+			t.Errorf("verify must not need the listing when the server verifies: %s %s", r.Method, r.URL.Path)
+		}
+	})
+	var stdout, stderr bytes.Buffer
+	if code := runDomainsVerifyCore(&stdout, &stderr, srv.URL, "tok", "myapp", "www.exempel.se", false); code != 0 {
+		t.Fatalf("exit %d (stderr=%q)", code, stderr.String())
+	}
+	if len(calls) != 1 || calls[0] != "POST /api/deploy/deployments/myapp/domains/www.exempel.se/verify" {
+		t.Fatalf("calls = %v", calls)
+	}
+	out := stdout.String()
+	for _, want := range []string{"Next step: A fresh check was requested", "run verify again in 2 minutes", "does not CNAME to this zone", "Target: cname.dibbla.com"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	if code := runDomainsVerifyCore(&stdout, &stderr, srv.URL, "tok", "myapp", "nope.exempel.se", false); code != 4 {
+		t.Fatalf("unknown hostname: exit %d, want 4", code)
+	}
+	if !strings.Contains(stderr.String(), "not connected to 'myapp'") {
+		t.Errorf("stderr: %s", stderr.String())
+	}
+}
+
+func TestDomainsVerify_ErrorVerdictPointsAtVerifyNotSupport(t *testing.T) {
+	d := &apps.Domain{Hostname: "www.x.se", Status: "pending", SSLStatus: "validation_timed_out"}
+	if v := d.Verdict(); !strings.Contains(v, "dibbla domains verify") || strings.Contains(strings.ToLower(v), "support") {
+		t.Fatalf("verdict = %q", v)
 	}
 }

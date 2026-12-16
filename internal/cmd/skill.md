@@ -612,10 +612,11 @@ Connects a hostname and prints the DNS record to create.
 
 #### `domains verify`
 
-Fetches the hostname's live status from the edge and explains it.
+Asks the edge to check the hostname again now (at most once a minute per hostname), then shows its live status, explains it and prints a **Next step** — the record expected, what the edge reports and when to verify again.
 
 -   **Usage:** `dibbla domains verify <alias> <hostname> [--json]`
--   **Verdicts:** `waiting for DNS` (the CNAME is not visible yet — propagation takes minutes, occasionally up to an hour; ask again rather than re-adding), `issuing certificate` (DNS is right, the certificate is a minute or two away), `active — serving with a valid certificate`, `disconnected` (parked after `domains remove`; `domains add` connects it again at once), or `error (…)` with the provider's reason. When waiting, the CNAME instruction is printed again.
+-   **This is the re-check.** When the user's DNS is right but the status still shows an old error, run verify again after the wait it names. There is no need to contact Dibbla support to trigger a re-check.
+-   **Verdicts:** `waiting for DNS` (the CNAME is not visible yet — propagation takes minutes, occasionally up to an hour; verify again rather than re-adding), `issuing certificate` (DNS is right, the certificate is a minute or two away), `active — serving with a valid certificate`, `disconnected` (parked after `domains remove`; `domains add` connects it again at once), or `error (…)` with the provider's reason. When waiting, the CNAME instruction is printed again.
 -   **Exit:** 0 whatever the status (read the verdict); 4 when the hostname is not connected to this app.
 
 #### `domains remove`
