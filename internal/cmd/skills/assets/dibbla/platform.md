@@ -427,8 +427,10 @@ the app's Small fixes setting, it can apply tested dependency patches itself.
 It asks before doing anything that costs money or changes how the app works.
 
 For app health, use `dibbla apps maintenance ask "How are my apps?"` or
-select a single app with `--app myapp`. This asks a read-only question about
-apps the person and Gardener can access. Report missing evidence explicitly.
+select a single app with `--app myapp`. Gardener looks up the apps the person
+and Gardener can access and suggests next steps; it changes nothing. Ask
+follow-ups with `--conversation <id>` from the answer. Report missing
+evidence explicitly.
 
 For availability and pricing, start with `dibbla apps maintenance status <alias> --json`. A successful read
 can say `off` even before the first app has been turned on.

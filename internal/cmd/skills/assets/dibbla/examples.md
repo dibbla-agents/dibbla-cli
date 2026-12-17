@@ -598,6 +598,7 @@ The exit code **is** the product outcome (0/8/9/10/12/13), so a CI step fails ex
 ```bash
 dibbla apps maintenance status myapp --json
 dibbla apps maintenance ask "How are my apps?"
+dibbla apps maintenance ask "Which of them changed last?" --conversation gcv_…   # id from the answer
 dibbla apps maintenance ask "Any recent errors?" --app myapp --json
 dibbla apps maintenance run myapp --follow --json \
   | jq -c 'select(.type=="summary")'          # outcome + exit_code; 0 calm, 11 finding
