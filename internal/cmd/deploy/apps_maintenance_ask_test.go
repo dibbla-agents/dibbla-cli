@@ -69,9 +69,14 @@ data: {"stop_reason":"end_turn"}
 			}))
 			defer server.Close()
 			var out, stderr bytes.Buffer
-			code := runMaintenanceAsk(context.Background(), &out, &stderr, server.URL, "test-token", []string{"Visits?"}, "shop", tc.asJSON, tc.quiet)
-			if code != tc.code || (code == 0) != (stderr.Len() == 0) {
+			code := runMaintenanceAsk(context.Background(), &out, &stderr, server.URL, "test-token", []string{"Visits?"}, "shop", "", tc.asJSON, tc.quiet)
+			// Only a plain answer says how to follow up, on stderr.
+			followUp := code == 0 && !tc.asJSON && !tc.quiet
+			if code != tc.code || (code == 0 && !followUp) != (stderr.Len() == 0) {
 				t.Fatalf("code %d, stderr %s", code, stderr.String())
+			}
+			if followUp && stderr.String() != "\nFollow up: dibbla apps maintenance ask \"…\" --conversation gcv_one --app shop\n" {
+				t.Fatalf("follow-up line: %q", stderr.String())
 			}
 			if tc.status == 429 && !strings.Contains(stderr.String(), "37 seconds") {
 				t.Fatal(stderr.String())
@@ -83,10 +88,11 @@ data: {"stop_reason":"end_turn"}
 				}
 			case tc.asJSON:
 				var v struct {
-					Text, Channel string
-					Details       struct{ Status string }
+					Text, Channel  string
+					ConversationID string `json:"conversation_id"`
+					Details        struct{ Status string }
 				}
-				if json.Unmarshal(out.Bytes(), &v) != nil || v.Text != "Seven visits." || v.Channel != "cli" || v.Details.Status != "running" {
+				if json.Unmarshal(out.Bytes(), &v) != nil || v.Text != "Seven visits." || v.Channel != "cli" || v.ConversationID != "gcv_one" || v.Details.Status != "running" {
 					t.Fatal(out.String())
 				}
 			default:
@@ -116,17 +122,77 @@ func TestMaintenanceAskInterrupt(t *testing.T) {
 	}))
 	defer server.Close()
 	var out, stderr bytes.Buffer
-	if code := runMaintenanceAsk(ctx, &out, &stderr, server.URL, "token", []string{"Status?"}, "", true, false); code != 130 || out.Len() != 0 {
+	if code := runMaintenanceAsk(ctx, &out, &stderr, server.URL, "token", []string{"Status?"}, "", "", true, false); code != 130 || out.Len() != 0 {
 		t.Fatalf("%d: %s", code, &stderr)
 	}
 	timeout, stop := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer stop()
-	if code := runMaintenanceAsk(timeout, &out, &stderr, server.URL, "token", []string{"Status?"}, "", true, false); code != 7 || out.Len() != 0 {
+	if code := runMaintenanceAsk(timeout, &out, &stderr, server.URL, "token", []string{"Status?"}, "", "", true, false); code != 7 || out.Len() != 0 {
 		t.Fatal(code)
 	}
 	for _, args := range [][]string{nil, {" "}, {"two", "args"}, {strings.Repeat("ö", 8001)}} {
-		if code := runMaintenanceAsk(ctx, &out, &stderr, server.URL, "token", args, "", true, false); code != 5 || out.Len() != 0 {
+		if code := runMaintenanceAsk(ctx, &out, &stderr, server.URL, "token", args, "", "", true, false); code != 5 || out.Len() != 0 {
 			t.Fatal(code)
 		}
+	}
+}
+
+// DIB-3332: a follow-up sends the conversation id and reads only an answer
+// in that conversation; an id Gardener no longer knows says how to start
+// again.
+func TestMaintenanceAskFollowUp(t *testing.T) {
+	t.Setenv("CI", "true")
+	answer := func(id string, limit bool) string {
+		done := `{"stop_reason":"end_turn"}`
+		if limit {
+			done = `{"stop_reason":"end_turn","limit":true}`
+		}
+		return "event: conversation\ndata: {\"conversation_id\":\"" + id + "\",\"channel\":\"cli\",\"apps\":[\"shop\",\"blog\"]}\n\n" +
+			"event: details\ndata: {\"observations\":[],\"lookups\":[{\"tool\":\"list_apps\"}]}\n\n" +
+			"event: delta\ndata: {\"text\":\"Blog was deployed last.\"}\n\nevent: done\ndata: " + done + "\n\n"
+	}
+	for _, tc := range []struct {
+		name   string
+		status int
+		stream string
+		code   int
+		stderr string
+	}{
+		{"same conversation", 200, answer("gcv_one", false), 0, "--conversation gcv_one\n"},
+		{"limit", 200, answer("gcv_one", true), 0, "--conversation gcv_one\n"},
+		{"another conversation", 200, answer("gcv_two", false), 1, "interrupted or incomplete"},
+		{"unknown", 404, `{"error":{"code":"GARDENER_CONVERSATION_NOT_FOUND","message":"x"}}`, 4, "Ask again without --conversation"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var body map[string]string
+				if json.NewDecoder(r.Body).Decode(&body) != nil || body["conversation_id"] != "gcv_one" || body["channel"] != "cli" || body["app"] != "" || len(body) != 3 {
+					t.Errorf("wrong request %v", body)
+				}
+				if tc.status != 200 {
+					w.Header().Set("Content-Type", "application/json")
+				} else {
+					w.Header().Set("Content-Type", "text/event-stream")
+				}
+				w.WriteHeader(tc.status)
+				fmt.Fprint(w, tc.stream)
+			}))
+			defer server.Close()
+			var out, stderr bytes.Buffer
+			code := runMaintenanceAsk(context.Background(), &out, &stderr, server.URL, "t", []string{"Which was deployed last?"}, "", "gcv_one", false, false)
+			if code != tc.code || !strings.Contains(stderr.String(), tc.stderr) {
+				t.Fatalf("code %d, stderr %q", code, stderr.String())
+			}
+			if code == 0 && out.String() != "Blog was deployed last.\n" {
+				t.Fatal(out.String())
+			}
+			if tc.name == "limit" {
+				out.Reset()
+				stderr.Reset()
+				if code := runMaintenanceAsk(context.Background(), &out, &stderr, server.URL, "t", []string{"Which was deployed last?"}, "", "gcv_one", true, false); code != 0 || !strings.Contains(out.String(), `"limit":true`) || !strings.Contains(out.String(), `"conversation_id":"gcv_one"`) {
+					t.Fatalf("json: %d %s", code, out.String())
+				}
+			}
+		})
 	}
 }

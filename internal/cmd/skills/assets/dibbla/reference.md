@@ -926,11 +926,21 @@ alias"), 5 validation, 6 conflict, 7 timeout.
 Use `dibbla apps maintenance ask "How are my apps?"` for an overview or
 `dibbla apps maintenance ask "Any recent errors?" --app myapp` for one app.
 Owners, admins and developers can ask about accessible apps with Gardener on.
-Send only the question. Each turn stands alone and makes no changes.
+Send only the question. Gardener looks things up itself and suggests next
+steps, but changes nothing: a suggested change comes with a link to confirm
+it in Dibbla. Pass the link on; never claim the change was made.
 
+- **Follow-ups.** Every answer belongs to a conversation. Ask the next
+  question with `--conversation <conversation_id>` (plain output prints the
+  command on stderr after the answer) and Gardener answers from the whole
+  conversation, so send only the new question. Without it a question starts
+  a new conversation. A conversation stays available 30 days after its last
+  question; an expired or unknown id exits 4 with "no longer available": ask
+  again without `--conversation`.
 - Plain output contains the complete answer. `--json` prints one object with
-  `conversation_id`, `channel`, `apps`, optional `app`, `details`, `text` and
-  `stop_reason`. Read `details.observations` for status and visits over the last
+  `conversation_id`, `channel`, `apps`, optional `app`, `details`, `text`,
+  `stop_reason` and `limit` (true when Gardener stopped at the limit for one
+  answer and says so). `details.lookups` lists what Gardener looked up. Read `details.observations` for status and visits over the last
   seven full UTC days. Check `complete_days`. A null total means unavailable.
 - `--quiet` suppresses the answer. Choose either `--quiet` or `--json`.
   Scripts and CI never need to respond to a prompt. Errors go to stderr.
