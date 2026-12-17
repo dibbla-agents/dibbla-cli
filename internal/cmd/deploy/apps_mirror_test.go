@@ -59,7 +59,7 @@ func TestAppsGetPrintsSource(t *testing.T) {
 		w.WriteHeader(http.StatusNotFound)
 	})
 	var out, errOut bytes.Buffer
-	runAppsGetCore(&out, &errOut, srv.URL, "tok", "myapp", scanOutput{}, false)
+	runAppsGetCore(&out, &errOut, srv.URL, "tok", "myapp", false, false)
 	if !strings.Contains(out.String(), "   Code:     Dibbla Git (source of truth) → GitHub acme/myapp (main), one way") {
 		t.Errorf("apps get lacks the source:\n%s", out.String())
 	}

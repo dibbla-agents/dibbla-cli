@@ -34,7 +34,7 @@ func TestRunAppsGetCore_RestartsAndOutOfMemory(t *testing.T) {
 	defer srv.Close()
 
 	var stdout, stderr bytes.Buffer
-	if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "shop", scanOutput{}, false); code != 0 {
+	if code := runAppsGetCore(&stdout, &stderr, srv.URL, "tok", "shop", false, false); code != 0 {
 		t.Fatalf("exit %d (stderr=%q)", code, stderr.String())
 	}
 	out := stdout.String()
