@@ -1,5 +1,5 @@
 {
-  "contract_version": "1.6.0",
+  "contract_version": "1.7.0",
   "kind": "dibbla.platform.capabilities",
   "description": "Every relevant Dibbla operation with exactly one state. A capability belongs in /platform only when a stable API backs it, it needs no caller filesystem, keyring, TTY or external binary, and it either finishes promptly or returns a durable pollable ID.",
   "states": [
@@ -1330,7 +1330,8 @@
       "mcp_tool": "platform_apps",
       "note": "DIB-3314, on deploy-api's `source` on GET /deployments/{alias}. Every deploy is a commit in the application's own Git history at Dibbla (Dibbla Git), which is the source of truth; a GitHub mirror copies each new commit one way to a repository and branch. The application overview says which, with the mirror's state (active, paused, failed with the reason), the last sync and its commit, and a commit waiting to be copied. `dibbla apps mirror show` and the Source line of `dibbla apps get` are the same read. Anyone who sees the application reads it; a property of the application, so no tool of its own.",
       "cli_commands": [
-        "apps mirror show"
+        "apps mirror show",
+        "apps source show"
       ]
     },
     {
@@ -1350,6 +1351,21 @@
         "apps mirror pause",
         "apps mirror resume",
         "apps mirror retry"
+      ]
+    },
+    {
+      "id": "platform.apps.code_source",
+      "title": "Make GitHub or Dibbla Git an application's code source",
+      "state": "remote-write",
+      "scopes": [
+        "platform:apps:write"
+      ],
+      "auth": "oauth",
+      "mcp_toolset": "/platform",
+      "mcp_tool": "platform_app_config_update",
+      "note": "DIB-3317, on deploy-api's PUT /deployments/{alias}/vcs/source. The code_source field of platform_app_config_update: github makes the linked GitHub branch the app's source (each push to it deploys that commit, through the organization's deployment governance; every other way of changing the code - a files, archive or patch deploy, Build, a proposal, Gardener, a push to Dibbla Git - is refused with CODE_SOURCE_IS_GITHUB naming the repository and branch); dibbla makes Dibbla Git the source again and the link a one-way copy. Needs a GitHub link (platform.apps.github_mirror) whose branch the GitHub App can read. Owners and admins only, as in the console; each switch is a row in the organization's Audit log (app.code_source_changed). Made without other changes in the same call.",
+      "cli_commands": [
+        "apps source set"
       ]
     },
     {

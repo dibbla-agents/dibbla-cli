@@ -153,8 +153,13 @@ func runMirrorShowCore(stdout, stderr io.Writer, apiURL, apiToken, alias string,
 	}
 	if g := dep.Source.GitHub; g != nil {
 		fmt.Fprintf(stdout, "   %s\n", g.URL)
-		if g.State == "failed" {
+		if g.SourceIsGitHub {
+			fmt.Fprintf(stdout, "\n   Make Dibbla Git the source again with: dibbla apps source set %s dibbla\n", alias)
+		} else if g.State == "failed" {
 			fmt.Fprintf(stdout, "\n   A commit made directly on GitHub blocks the copy. Move the branch back on GitHub,\n   then: dibbla apps mirror retry %s\n", alias)
+		}
+		if !g.SourceIsGitHub {
+			fmt.Fprintf(stdout, "   To deploy on every push to GitHub instead: dibbla apps source set %s github\n", alias)
 		}
 	} else {
 		fmt.Fprintf(stdout, "\n   Mirror it with: dibbla apps mirror link %s owner/name\n", alias)
@@ -215,7 +220,7 @@ func reportMirrorError(stderr io.Writer, verb, alias string, err error) int {
 	if errors.As(err, &se) {
 		x := platform.Icon("❌", "[X]")
 		switch {
-		case se.Code == "GITHUB_NOT_CONNECTED" || se.Code == "GITHUB_REPO_UNREACHABLE":
+		case se.Code == "GITHUB_NOT_CONNECTED" || se.Code == "GITHUB_REPO_UNREACHABLE" || se.Code == "CODE_SOURCE_IS_GITHUB":
 			fmt.Fprintf(stderr, "%s %s\n", x, se.Message)
 			return se.ExitCode()
 		case se.Code == "ALIAS_EXISTS":
