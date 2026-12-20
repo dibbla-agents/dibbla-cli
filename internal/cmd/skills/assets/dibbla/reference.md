@@ -928,12 +928,15 @@ Use `dibbla apps maintenance ask "How are my apps?"` for an overview or
 Owners, admins and developers can ask about accessible apps with Gardener on.
 Send only the question. Gardener looks things up itself and suggests next
 steps, but changes nothing: a suggested change comes with a link to confirm
-it in Dibbla. Pass the link on; never claim the change was made.
+it in Dibbla. Pass the link on. Never claim the change was made.
+Allow up to three minutes for Gardener to finish its lookups and answer.
+If `limit` is true, tell the person what Gardener could check and ask a
+narrower follow-up in the same conversation.
 
 - **Follow-ups.** Every answer belongs to a conversation. Ask the next
   question with `--conversation <conversation_id>` (plain output prints the
-  command on stderr after the answer) and Gardener answers from the whole
-  conversation, so send only the new question. Without it a question starts
+  command on stderr after the answer) and Gardener remembers recent
+  messages. Send only the new question and keep the same `--app` if used. Without it a question starts
   a new conversation. A conversation stays available 30 days after its last
   question; an expired or unknown id exits 4 with "no longer available": ask
   again without `--conversation`.
