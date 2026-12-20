@@ -933,13 +933,12 @@ Allow up to three minutes for Gardener to finish its lookups and answer.
 If `limit` is true, tell the person what Gardener could check and ask a
 narrower follow-up in the same conversation.
 
-- **Follow-ups.** Every answer belongs to a conversation. Ask the next
-  question with `--conversation <conversation_id>` (plain output prints the
-  command on stderr after the answer) and Gardener remembers recent
-  messages. Send only the new question and keep the same `--app` if used. Without it a question starts
-  a new conversation. A conversation stays available 30 days after its last
-  question; an expired or unknown id exits 4 with "no longer available": ask
-  again without `--conversation`.
+- **Follow-ups.** Send only the new question with
+  `--conversation <conversation_id>` and keep the same `--app` if used.
+  Plain output prints the follow-up command on stderr. Gardener remembers
+  recent messages for 30 days after the last question. An expired or
+  unknown ID exits 4 with "no longer available". Omit `--conversation`
+  to start a new conversation.
 - Plain output contains the complete answer. `--json` prints one object with
   `conversation_id`, `channel`, `apps`, optional `app`, `details`, `text`,
   `stop_reason` and `limit` (true when Gardener stopped at the limit for one
