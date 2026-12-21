@@ -28,6 +28,10 @@ account data — your e-mail address, your organisation, your billing details �
 Dibbla is the controller, and that is covered by Dibbla's own privacy policy at
 `dibbla.com/privacy`. That one is not your responsibility.
 
+And the people you let into your apps without making them members — your
+**customer users** — are *your* end users, not Dibbla's customers. They have their
+own section below, because they are where the roles are easiest to get wrong.
+
 ## What Dibbla takes care of
 
 Facts you can quote to a customer today. Nothing here is aspirational.
@@ -35,7 +39,7 @@ Facts you can quote to a customer today. Nothing here is aspirational.
 | | |
 |---|---|
 | **Where the data is** | Compute, databases, object storage and backups run on Hetzner in **Germany (Nuremberg) and Finland (Helsinki)**. Cloudflare terminates TLS at the edge, so traffic passes through it in transit. Stripe (Ireland) sees billing data for *your* account, never your end users. |
-| **Who else can see it** | Google and Microsoft, as sign-in providers, see the e-mail address and name of whoever signs in. An AI model provider (OpenAI, Anthropic or AWS Bedrock) is involved **only if you switch AI features on**, and then only the one your application calls. Nothing goes to a model provider by default. |
+| **Who else can see it** | Dibbla's sub-processors, each with the condition under which it applies, are published at `dibbla.com/subprocessors`. In short: Hetzner (hosting, Germany and Finland), Cloudflare (edge, TLS) and Brevo (the platform's e-mail, France) always; Google or Microsoft only for whoever signs in with them, and they see only e-mail address and name; Stripe only for your own paid plan; and an AI model provider — Anthropic, OpenAI or Berget AI (Sweden) — **only when you switch an AI feature on or your application calls a model through the AI gateway**, and then only the provider of the model called. Nothing goes to a model provider by default. |
 | **Logs** | Everything your app writes to stdout lands in the platform's log store together with the platform's own logs. **Production retention is 180 days.** Platform log lines identify people by `user_id` and `org_id`, not by e-mail address. Prompts and responses through the AI gateway are kept **30 days** and then erased. |
 | **Deletion at the end** | Deleting an app removes the workload, its volumes, its secrets, its images, its build history and the git repository it deploys from. Deleting the organisation additionally removes every managed database and bucket, normally within minutes. After that a deleted row survives in production backups for **at most 30 days**, and log lines age out with the 180-day retention. |
 | **AI training** | Never. Not on your code, not on your data, not on your customers' data. |
@@ -47,13 +51,77 @@ that removes them; if you skip that step the data is still there. And the logs o
 deleted app are not erased on the spot today; they age out with the 180-day
 retention like every other log line.
 
-**One thing that is not ready yet, stated plainly so you do not promise it.**
-Dibbla's written data processing agreement and its published sub-processor list at
-`dibbla.com/subprocessors` are being prepared and are not published at the time of
-writing. The table above is what is factually true and what you can put in your own
-sub-processor list in the meantime. Do not tell a customer that Dibbla has signed a
-DPA with you until the document exists — check `dibbla.com/terms` for the current
-state before you answer a procurement question in writing.
+**The agreement exists, and you do not sign anything.** Dibbla's data processing
+agreement is published at `dibbla.com/dpa` (Swedish at `dibbla.com/dpa/sv`). It is
+part of the Terms of Service and binds Dibbla to you the moment your organisation
+accepts them — no signature, no request. What it commits Dibbla to, in the
+sentences customers ask about:
+
+- Processing only on your documented instructions; never for Dibbla's own purposes,
+  never sold, never used to train general-purpose AI models.
+- Customer personal data stored in the EU; no transfer outside the EU/EEA except
+  under adequacy or the EU Standard Contractual Clauses.
+- Sub-processors named in the published list, with **at least 30 days' notice**
+  before a new one starts and the right to object. You can subscribe to the notice
+  on `dibbla.com/subprocessors`.
+- A personal-data breach reported to you **within 48 hours** of Dibbla becoming
+  aware of it.
+- Help with data-subject requests and with Articles 32–36.
+- **At least 30 days to export** after the agreement ends, then deletion within
+  30 days, confirmed on request.
+- Audits once a year on 30 days' written notice, sooner after a breach.
+
+`dibbla.com/trust` puts all of this on one page, maps it to the articles, and has
+paste-ready text for your own privacy policy and sub-processor list.
+
+**The published pages are the authority, not this file.** The DPA, the
+sub-processor list, the privacy policy and the trust page carry their own
+last-updated dates. Before you or your agent put a Dibbla fact into a document a
+customer will read — a DPA, a questionnaire, a privacy policy — open the live page
+and take it from there. This file explains how the pieces fit; it can lag behind
+the pages, and the pages win.
+
+## Customer users: the people you let into your apps
+
+An app can let people in **without making them members of your organisation**: you
+invite them by e-mail (`dibbla customer-users invite <email> --app <alias>`), or you
+let anyone who signs in on the app's sign-in page in (`dibbla apps sign-up <alias>
+on`). Those people are your **customer users** — on an External app, everyone who
+signs in who is not a member is one. They are not a seat, never see the Dibbla
+console, and reach only the apps you give them.
+
+How Dibbla thinks about them:
+
+- **They are your end users.** You are the controller for their personal data —
+  including the sign-in details and access records that let them into your apps —
+  and Dibbla processes it as your processor under the same DPA as everything else.
+  Dibbla uses it only to sign them in, keep the platform secure and pass their
+  requests on to you.
+- **They are not Dibbla's customers.** They do not accept Dibbla's Terms, and Dibbla
+  shows them no Dibbla terms or DPA. The sign-in pages and e-mails (confirm address,
+  reset password) carry your app's name, icon, colours, language and texts, with
+  only "Powered by Dibbla" at the bottom.
+- **Dibbla does not decide what you tell them.** Whether you link terms and a
+  privacy policy on the sign-in page (`login.terms_url`, `login.privacy_url` in
+  `dibbla.yaml`) and what they say is yours to decide; set them and they are shown,
+  leave them out and nothing is shown. Your privacy policy should say that sign-in
+  runs on Dibbla as your processor — and on Google or Microsoft if you offer them.
+- **Their requests come to you.** Access, correction and erasure requests are yours
+  to answer; one that reaches Dibbla is forwarded to you. `dibbla customer-users
+  remove <email>` takes away all their app access in your organisation; the data
+  your app stores about them is yours to delete (point 5).
+- **Only one step makes them Dibbla's.** If a customer user chooses "Start building
+  with Dibbla" and creates a workspace of their own, they accept Dibbla's Terms at
+  that point, and Dibbla is the controller for that account from then on.
+- **In your code,** `X-User-Kind` is `customer` for them and `member` for your own
+  people. Never give a customer user the organisation's internal data because they
+  are signed in — branch on `X-User-Kind`.
+- **Test before you invite real people.** Invite a test address of your own first
+  and sign in with it on the app's address, so you see the e-mail, the sign-in pages
+  and the app the way your customer will.
+
+Put them in your inventory (point 1) as a category of data subject — "customer
+users: name, e-mail, sign-in, the apps they may open" — and in your privacy policy.
 
 ## How to use this file
 
@@ -146,9 +214,10 @@ and confirm that you can delete on request. A week of improvising follows, and t
 deal slows down.
 
 **Dibbla does.** Keeps your data in the EU and is the sub-processor you name for
-hosting. Dibbla's own DPA and published sub-processor list are in preparation (see
-above) — until they exist, name Dibbla in your list with the facts from the table
-above, which are true today and verifiable.
+hosting. Dibbla's own DPA already binds Dibbla to you (see above), and its
+sub-processors are published at `dibbla.com/subprocessors` — name Dibbla in your
+list and point to that page for Dibbla's own. `dibbla.com/trust` has the Dibbla row
+ready to paste.
 
 **Ask your agent.**
 
@@ -281,7 +350,8 @@ Said out loud so you do not assume it is handled.
   fonts, consent rules apply before they load. The pre-deploy checklist warns about
   trackers that fire without a consent gate; the banner itself is yours to build.
 - **A personal-data breach.** If data leaks, you have 72 hours to notify your
-  supervisory authority, and possibly the people affected. Knowing who was affected
+  supervisory authority, and possibly the people affected. Dibbla tells you within
+  48 hours of becoming aware of a breach on its side. Knowing who was affected
   depends entirely on the inventory in point 1 — which is the practical reason to
   write it before you need it.
 - **Transfers outside the EU/EEA.** Everything Dibbla stores stays in the EU. If
@@ -316,7 +386,8 @@ the articles a lawyer or a procurement questionnaire will name.
 Dibbla's own controls are described as aligned with ISO/IEC 27001:2022 Annex A.
 Dibbla AB is not ISO 27001 certified, and nothing in this file should be presented
 as a certification. The retention and deletion figures above describe the production
-environment as configured at the time of writing; `dibbla.com/privacy` and, once
-published, `dibbla.com/subprocessors` are the current authority.
+environment as configured at the time of writing; `dibbla.com/dpa`,
+`dibbla.com/subprocessors`, `dibbla.com/privacy` and `dibbla.com/trust` are the
+current authority.
 
 </details>
