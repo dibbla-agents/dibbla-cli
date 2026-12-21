@@ -165,3 +165,32 @@ func TestRunAppsProposalsListEmptyIsSuccess(t *testing.T) {
 		t.Fatalf("empty state missing: %s", stdout.String())
 	}
 }
+
+func TestProposalUploadStop(t *testing.T) {
+	for _, code := range []string{"UPLOAD_SCAN_INCOMPLETE", "UPLOAD_SCAN_BLOCKED"} {
+		const ref = "dep_0123456789abcdef0123"
+		doc := proposalReadDoc()
+		doc["status"], doc["checks_error_code"], doc["attempt_id"], doc["checks_error"] = "checks_failed", code, ref, "PRIVATE"
+		api := newFakeChecksAPI(t, map[string]http.HandlerFunc{
+			"GET /api/deploy/deployments/myapp/proposals/" + testProposalID: func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, 200, doc) },
+			"GET /api/deploy/deployments/myapp/proposals": func(w http.ResponseWriter, _ *http.Request) {
+				writeJSON(w, 200, map[string]any{"proposals": []any{doc}, "total": 1})
+			},
+		})
+		for _, machine := range []bool{false, true} {
+			var out, stderr bytes.Buffer
+			for _, list := range []bool{false, true} {
+				out.Reset()
+				var exit int
+				if list {
+					exit = runAppsProposalsListCore(&out, &stderr, api.url(), "tok", "myapp", machine)
+				} else {
+					exit = runAppsProposalsShowCore(&out, &stderr, api.url(), "tok", "myapp", testProposalID, true, machine)
+				}
+				if exit != 0 || !strings.Contains(out.String(), code) || !strings.Contains(out.String(), ref) || strings.Contains(out.String(), "PRIVATE") || (machine && !json.Valid(out.Bytes())) {
+					t.Fatalf("exit=%d %s %s", exit, out.String(), stderr.String())
+				}
+			}
+		}
+	}
+}

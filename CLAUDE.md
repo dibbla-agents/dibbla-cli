@@ -338,3 +338,12 @@ is not a deploy command and must not invoke deploy/operation code.
 CLI and MCP are independent adapters to the same API. Security scan commands
 under `apps scan` must call the API directly. Do not add an MCP testscan command
 to the CLI or make the connector's scan flow depend on the CLI's OAuth grant.
+
+## Upload scan stops (DIB-3418)
+
+Keep JSON refusals and NDJSON terminal events aligned with push and GitHub
+status. Use render.UploadStop for the two Upload scan codes only. Preserve
+attempt_id independently of deployment_id, request_id and operation_id.
+A proposal may already have built when rollout stops. Its source is discarded,
+so show the stop before looking up a diff. Test all renderers and the proposal
+read path with both codes and keep Code review separate.

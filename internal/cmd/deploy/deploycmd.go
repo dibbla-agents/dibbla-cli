@@ -79,6 +79,11 @@ accidentally packaging host files.
 Configuration:
   Run dibbla login to store credentials, or set DIBBLA_API_TOKEN (and optionally DIBBLA_API_URL) in your environment or .env file.
 
+Upload scan:
+  UPLOAD_SCAN_BLOCKED stops the build. Inspect the source or ask Dibbla support
+  to review the reference. For UPLOAD_SCAN_INCOMPLETE, try the Deploy again.
+  With --json, read api_error_code and attempt_id.
+
 Output modes:
   When stdout is a TTY, dibbla streams a live build view with per-step
   progress. In CI or when piped, it switches to ISO-timestamped log lines
@@ -206,7 +211,11 @@ func runDeploy(cmd *cobra.Command, args []string) {
 
 	if !deploySkipReview {
 		if missing := checkReviewArtifacts(absPath); len(missing) > 0 {
-			writeReviewGateError(os.Stderr, missing)
+			if deployJSON {
+				writeReviewGateJSON(os.Stdout, missing)
+			} else {
+				writeReviewGateError(os.Stderr, missing)
+			}
 			os.Exit(1)
 		}
 	}

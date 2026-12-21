@@ -2,6 +2,7 @@ package deploy
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -114,5 +115,14 @@ func writeFile(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestLocalCodeReviewIsSeparateFromUploadScan(t *testing.T) {
+	var out bytes.Buffer
+	writeReviewGateJSON(&out, checkReviewArtifacts(t.TempDir()))
+	var doc map[string]any
+	if json.Unmarshal(out.Bytes(), &doc) != nil || doc["api_error_code"] != "REVIEW_INCOMPLETE" || doc["attempt_id"] != nil || !strings.Contains(out.String(), "REVIEW.md") {
+		t.Fatal(out.String())
 	}
 }

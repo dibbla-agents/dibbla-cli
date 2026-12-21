@@ -26,8 +26,9 @@ type Operation struct {
 	FinishedAt  *time.Time      `json:"finished_at,omitempty"`
 	Result      json.RawMessage `json:"result,omitempty"`
 	Failure     *struct {
-		Code    string `json:"code"`
-		Summary string `json:"summary"`
+		AttemptID string `json:"attempt_id,omitempty"`
+		Code      string `json:"code"`
+		Summary   string `json:"summary"`
 	} `json:"failure,omitempty"`
 	Source *struct {
 		Repo      string `json:"repo"`

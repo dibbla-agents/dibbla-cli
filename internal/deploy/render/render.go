@@ -170,6 +170,7 @@ type DeployError struct {
 }
 
 type APIError struct {
+	AttemptID    string `json:"attempt_id,omitempty"`
 	Code         string `json:"code"`
 	Message      string `json:"message"`
 	RequestID    string `json:"request_id,omitempty"`

@@ -1,9 +1,9 @@
 {
-  "contract_version": "1.8.0",
+  "contract_version": "1.9.0",
   "files": {
-    "v1/scopes.json": "sha256:63a6fff1df739fdabcfe317f629c9da54e9799052b60cd0110714f72c22c4cb4",
-    "v1/errors.json": "sha256:e71e2ea738272ad2c8ddff57de321bf1c53c9572ea77c248d192ed50dcae17ee",
-    "v1/capabilities.json": "sha256:5afcb444df7b278550fb0edd72485d31b7aa81a9060a8ddb91be4b2caa6cbf8c"
+    "v1/scopes.json": "sha256:93849eb407723aab8f2d7be7c8e2f0ff4973846162bf9bb2e9acebc89c3ad418",
+    "v1/errors.json": "sha256:96894ecac8f283999bc4ce9055ca29189a79f7e0aa2fd79a508cea40e8ff6f92",
+    "v1/capabilities.json": "sha256:8f37df1de909fafc20f287269f597d2f033eb2a10ab463e5a323df7749d28bbb"
   },
-  "contract_digest": "sha256:e1b078423be3448796aa17d4b29a6179b31ecb653c5e68cf1f075b0aa4af1659"
+  "contract_digest": "sha256:00f16482e613c11ed3da2ee293c9ed876d6ee0906c6c69b6c8a3eb567c8075fc"
 }

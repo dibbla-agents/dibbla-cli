@@ -12,6 +12,25 @@ Most checks are mandatory on every deploy. The exceptions are the three that sta
 
 ---
 
+## When Upload scan stops a Deploy
+
+Upload scan checks the submitted files for known signatures and patterns
+before the build. The result only covers the files and rules checked.
+Always give the person the exact `attempt_id` for Dibbla support.
+
+- `UPLOAD_SCAN_BLOCKED` means a match stopped the attempt. Inspect the
+  submitted files or ask Dibbla support to review the reference.
+- `UPLOAD_SCAN_INCOMPLETE` means the scan could not finish. Do not claim a
+  match. With permission, try the Deploy again. Submit a new Deployment
+  proposal if the previous one stopped, or try Undo from the original update.
+
+Read `api_error_code` and `attempt_id` from `dibbla deploy --json` or
+`dibbla deploy status <operation-id> --follow --json`. A status read without
+`--follow` returns both under `failure` as `code` and `attempt_id`.
+Use `dibbla apps proposals show <alias> <proposal-id> --json` for
+`checks_error_code` and `attempt_id`. Keep `REVIEW_INCOMPLETE` separate.
+Never recommend bypassing Upload scan.
+
 ## Severity levels
 
 - **BLOCKER** — Must fix before deploying. Do NOT call `dibbla deploy`.
