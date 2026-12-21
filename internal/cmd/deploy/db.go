@@ -22,7 +22,16 @@ import (
 var dbCmd = &cobra.Command{
 	Use:   "db",
 	Short: "Manage Dibbla databases",
-	Long:  `Provides commands to list, create, delete, dump, restore and share managed databases.`,
+	Long:  `Provides commands to list, create, delete, dump and restore managed databases.`,
+	// cobra answers an unknown subcommand by printing help and exiting 0;
+	// a script still calling the removed `db share` must fail instead.
+	Args: cobra.ArbitraryArgs,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if len(args) == 0 {
+			return cmd.Help()
+		}
+		return fmt.Errorf("unknown subcommand %q for %q — run `dibbla db --help` to see the available ones", args[0], cmd.Name())
+	},
 }
 
 var dbListCmd = &cobra.Command{

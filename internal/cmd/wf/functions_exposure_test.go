@@ -417,3 +417,22 @@ func TestFunctionsInvokeExplainsAnUnexposedFunction(t *testing.T) {
 		t.Errorf("want the not-found exit code, got %v", err)
 	}
 }
+
+// Workflows data sources are still queried by workflow agents, and those
+// queries are recorded as tool invocations with their own subject_kind.
+func TestFunctionsInvocationsDoesNotAskForDataSourceQueries(t *testing.T) {
+	stub := &exposureStub{}
+	useStub(t, stub)
+	if _, err := captureStdout(t, func() error {
+		return functionsInvocationsCmd.RunE(functionsInvocationsCmd, nil)
+	}); err != nil {
+		t.Fatalf("invocations: %v", err)
+	}
+	// The server lists function calls only unless subject_kind says
+	// otherwise (DIB-1437); the CLI must never widen that.
+	for _, r := range stub.requests {
+		if strings.Contains(r, "subject_kind") {
+			t.Fatalf("fn invocations sent %s; data source queries must stay out of it", r)
+		}
+	}
+}

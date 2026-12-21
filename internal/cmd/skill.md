@@ -412,12 +412,6 @@ Update dibbla itself to the latest released version. The command detects how dib
 
 The `db` command manages managed databases on the Dibbla platform.
 
-**Shared databases — three rules for an AI agent, without being asked:**
-
--   **A question about the organization's own data goes to its Shared databases first** ("how many feedback tickets came in last week?"). They are asked through the Dibbla connector (`platform_shared_databases`, read-only SQL, every question recorded); if you have it, start there. If you only have the CLI, say the person can ask from Claude with the Dibbla connector — never answer a member's question with `db connect`, which is the developer's own key with full write access.
--   **Offer to share a new database, once.** After you created a database for an app in this conversation and its tables exist, ask once: *"Should others in the organization be able to read this?"* Yes → `dibbla db share <name> --tables … --instructions "…"`. No → do not ask again for that app. Never for a database that existed before, or one already shared. Before any share or added tables, draft the Instructions and one line per shared table on what one row is (from the columns `db share` lists, a few rows and the app's code); show the whole proposal in one message — Tables, Users, the texts, the tables left out — and share only after a yes.
--   **Offer a shared database's new tables, once.** After a deploy of an app whose database is shared, run `dibbla db share <name>`. If it names new tables, ask once *"refunds and sessions are new and not shared — add them?"*, leaving out tables that look sensitive and saying which. Yes → `--tables` with the whole list; no → `--keep`, so they are not offered again.
-
 #### `db list`
 
 Lists all available databases.
@@ -486,13 +480,6 @@ Prints a psql-compatible connection string for connecting to a database via the 
     -   `--quiet`, `-q`: Only print the connection string (no labels or tips; for scripting).
 -   **Example:** **Connect:** `psql "$(dibbla db connect myapp -q)"` — **Export for a local run:** `export DATABASE_URL="$(dibbla db connect myapp -q)"` — **A person at a terminal:** `dibbla db connect myapp` prints the URL with tips.
 
-#### `db share`
-
-Shows or changes a **Shared database**: the database shared read-only with the organization, the same as sharing it from Claude. A share has **Tables** (which tables can be read, each listed with its columns; a table created later is shown as new and not shared until you add it or keep the share as it is with `--keep`), **Users** (Everyone in the organization, or Teams and people — the organization's owners and admins always) and **Instructions** (what the data is, at most 1000 characters). Nobody can change the data through a share. Changing a share is for developers, admins and owners.
-
--   **Usage:** `dibbla db share <name> [--tables a,b] [--users org|team:<name>|user:<email>]… [--instructions "…"] [--table-description table=text]… [--json]`, `dibbla db share <name> --keep`, or `dibbla db share <name> --off [--yes]`
--   **Behavior:** Without change flags it shows the share. With them it shares the database, or changes the share; flags left out stay as they are (without `--tables`, the shared tables stay). A new share without `--users` is Everyone in the organization. `--users org` is Everyone in the organization; any `team:`/`user:` makes it Teams and people. `--keep` saves the share unchanged, so the new tables stay unshared and are not offered again (any change does the same). `--off` stops sharing (asks first; `--yes` skips) and keeps the tables, their data and the instructions.
--   **Example:** `dibbla db share shop --tables orders,customers --users team:Sales --instructions "Orders of the web shop, one row per order."`
 
 ### `secrets`
 
