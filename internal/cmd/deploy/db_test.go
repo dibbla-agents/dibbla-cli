@@ -1,9 +1,11 @@
 package deploy
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -262,5 +264,28 @@ func TestParseAPIHost(t *testing.T) {
 				t.Errorf("parseAPIHost(%q) = %q, want %q", tt.in, got, tt.want)
 			}
 		})
+	}
+}
+
+// DIB-3443: `db share` is gone. A script still calling it must fail, not get
+// the help text and exit 0; plain `dibbla db` still shows the help.
+func TestDbRejectsUnknownSubcommand(t *testing.T) {
+	err := dbCmd.RunE(dbCmd, []string{"share", "shop"})
+	if err == nil || !strings.Contains(err.Error(), `unknown subcommand "share"`) {
+		t.Fatalf("db share: got %v, want an unknown-subcommand error", err)
+	}
+	for _, c := range dbCmd.Commands() {
+		if c.Name() == "share" {
+			t.Fatal("db still has a share subcommand")
+		}
+	}
+	var out bytes.Buffer
+	dbCmd.SetOut(&out)
+	t.Cleanup(func() { dbCmd.SetOut(nil) })
+	if err := dbCmd.RunE(dbCmd, nil); err != nil {
+		t.Fatalf("db without arguments: %v", err)
+	}
+	if !strings.Contains(out.String(), "Usage:") {
+		t.Fatalf("db without arguments printed %q, want the help", out.String())
 	}
 }

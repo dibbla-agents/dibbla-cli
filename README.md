@@ -550,7 +550,6 @@ dibbla db dump mydb --output mydb.dump
 | `db delete <name>` | Delete a database (`-y` skip confirmation, `-q` quiet output) |
 | `db restore <name> -f <file>` | Restore from a dump file (e.g. pg_dump custom format) |
 | `db dump <name> [-o file]` | Download a database dump (default: `<name>.dump`) |
-| `db share <name>` | Show or change the Shared database: share it read-only with the organization (`--tables a,b`, `--users org\|team:<name>\|user:<email>`, `--instructions "…"`, `--table-description table=text`), or stop sharing (`--off`, `-y`) |
 
 ### Manage Secrets
 
