@@ -44,6 +44,8 @@ type Proposal struct {
 	HeadSHA                string                     `json:"head_sha"`
 	SourceRef              string                     `json:"source_ref"`
 	OptionsHash            string                     `json:"options_hash"`
+	ChecksErrorCode        string                     `json:"checks_error_code,omitempty"`
+	AttemptID              string                     `json:"attempt_id,omitempty"`
 	ChecksError            string                     `json:"checks_error,omitempty"`
 	BuiltImages            map[string]string          `json:"built_images,omitempty"`
 	PulledImages           map[string]string          `json:"pulled_images,omitempty"`

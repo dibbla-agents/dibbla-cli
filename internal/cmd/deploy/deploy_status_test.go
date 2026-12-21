@@ -124,3 +124,37 @@ func TestDeployStatusUnknownOperationIsNotFound(t *testing.T) {
 		t.Fatalf("exit %d, stderr:\n%s", code, stderr.String())
 	}
 }
+
+func TestDeployStatusUploadScan(t *testing.T) {
+	for _, code := range []string{"UPLOAD_SCAN_INCOMPLETE", "UPLOAD_SCAN_BLOCKED"} {
+		const id = "dep_0123456789ab"
+		srv, _ := operationServer(t, map[string]any{"phase": "failed", "terminal": true, "failure": map[string]any{"summary": "PRIVATE", "code": code, "attempt_id": id}, "result": map[string]any{"message": "PRIVATE"}})
+		for _, follow := range []bool{true, false} {
+			for _, machine := range []bool{true, false} {
+				var out, stderr bytes.Buffer
+				var renderer render.Renderer = render.NewLog(&out, &stderr)
+				if machine {
+					renderer = render.NewJSON(&out)
+				}
+				exit := runDeployStatusCore(&out, &stderr, srv.URL, "tok", "deployment:op-1", follow, machine, renderer, time.Millisecond)
+				if (exit != 0) != follow || !strings.Contains(out.String(), id) || !strings.Contains(out.String(), code) || strings.Contains(out.String(), "PRIVATE") {
+					t.Fatalf("follow=%v machine=%v exit=%d %s %s", follow, machine, exit, out.String(), stderr.String())
+				}
+				if machine {
+					var got map[string]any
+					if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+						t.Fatal(err)
+					}
+					key := "api_error_code"
+					if !follow {
+						got = got["failure"].(map[string]any)
+						key = "code"
+					}
+					if got[key] != code || got["attempt_id"] != id {
+						t.Fatal(got)
+					}
+				}
+			}
+		}
+	}
+}

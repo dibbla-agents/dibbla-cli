@@ -303,3 +303,54 @@ func TestRun_EnvWarningsAreReported(t *testing.T) {
 // guard against accidental import cycles when fakeRenderer is referenced
 // via Run; if this test file ever fails to compile that's a real signal.
 var _ render.Renderer = (*fakeRenderer)(nil)
+
+func TestUploadScanDirectAndStream(t *testing.T) {
+	const ref = "dep_0123456789ab"
+	for status, code := range map[int]string{422: "UPLOAD_SCAN_BLOCKED", 503: "UPLOAD_SCAN_INCOMPLETE"} {
+		for _, stream := range []bool{false, true} {
+			srv, dir := newDibblaTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
+				e := map[string]any{"code": code, "attempt_id": ref, "message": "PRIVATE", "logs": "PRIVATE"}
+				if stream {
+					w.Header().Set("Content-Type", "application/x-ndjson")
+					_ = json.NewEncoder(w).Encode(map[string]any{"type": "error", "error": map[string]any{"api_error": e, "status_code": status, "build_logs": "PRIVATE", "retry_cmd": "--skip-review"}})
+				} else {
+					w.WriteHeader(status)
+					_ = json.NewEncoder(w).Encode(map[string]any{"error": e})
+				}
+			})
+			var stdout, stderr bytes.Buffer
+			for _, r := range []render.Renderer{render.NewTTY(&stdout, false), render.NewQuiet(&stdout), render.NewLog(&stdout, &stderr), render.NewJSON(&stdout)} {
+				stdout.Reset()
+				stderr.Reset()
+				_, err := Run(Options{APIURL: srv.URL, APIToken: "tok", Path: dir, Alias: "my-app"}, r)
+				if err == nil || r.OnDone() == 0 {
+					t.Fatal("reported success")
+				}
+				for _, got := range []string{stdout.String(), err.Error()} {
+					if !strings.Contains(got, ref) || !strings.Contains(got, code) || strings.Contains(got, "PRIVATE") || strings.Contains(got, "skip-review") {
+						t.Errorf("%T stream=%v: %s", r, stream, got)
+					}
+					if status == 422 && !strings.Contains(got, "Dibbla support") {
+						t.Error(got)
+					}
+					if status == 503 && (!strings.Contains(got, "could not finish") || !strings.Contains(got, "again")) {
+						t.Error(got)
+					}
+				}
+				var raw []byte
+				switch r.(type) {
+				case *render.JSONRenderer:
+					raw = stdout.Bytes()
+				case *render.Log:
+					raw = stderr.Bytes()
+				default:
+					continue
+				}
+				var doc map[string]any
+				if json.Unmarshal(raw, &doc) != nil || doc["api_error_code"] != code || doc["attempt_id"] != ref || strings.Contains(string(raw), "PRIVATE") {
+					t.Fatalf("%T %s", r, raw)
+				}
+			}
+		}
+	}
+}

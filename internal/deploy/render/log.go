@@ -198,6 +198,7 @@ func failedSummary(e *DeployError) string {
 // structuredFailure builds the JSON event the design ships on stderr —
 // one line, schema stable, designed for `jq` and coding agents.
 type structuredFailureEvent struct {
+	AttemptID  string             `json:"attempt_id,omitempty"`
 	Event      string             `json:"event"`
 	App        string             `json:"app,omitempty"`
 	Step       string             `json:"step,omitempty"`
@@ -237,6 +238,7 @@ func structuredFailure(e *DeployError) structuredFailureEvent {
 	}
 	if e.APIError != nil {
 		out.APIErrCode = e.APIError.Code
+		out.AttemptID = e.APIError.AttemptID
 		out.RequestID = e.APIError.RequestID
 		out.DeployID = e.APIError.DeploymentID
 		out.Reason = strings.ToLower(e.APIError.Code)

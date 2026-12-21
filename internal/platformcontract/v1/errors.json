@@ -1,5 +1,5 @@
 {
-  "contract_version": "1.8.0",
+  "contract_version": "1.9.0",
   "kind": "dibbla.platform.errors",
   "description": "The one error envelope every Dibbla platform surface returns. Its whole purpose is that a caller can tell five different failures apart without any of them leaking what the caller is not entitled to know.",
   "envelope": {
@@ -8,6 +8,7 @@
       { "name": "message", "type": "string", "required": true, "summary": "Safe human message. Written for the caller, not copied from an upstream." },
       { "name": "retryable", "type": "boolean", "required": true, "summary": "Whether an identical retry can succeed. A caller must never have to infer this from the code." },
       { "name": "correlation_id", "type": "string", "required": true, "summary": "Opaque per-request ID for support. Carries no tenant information." },
+      { "name": "attempt_id", "type": "string", "required": false, "summary": "Opaque Upload scan reference for Dibbla support. A later status for the same attempt carries the same value." },
       { "name": "field_violations", "type": "array", "required": false, "summary": "Per-field caller errors: field path plus a safe reason." }
     ],
     "field_violation_fields": [
@@ -52,6 +53,9 @@
     { "code": "CONFIRMATION_USED", "class": "caller", "http": 409, "retryable": false, "summary": "The confirmation was already consumed and this request cannot receive its bound terminal replay." },
     { "code": "IN_PROGRESS", "class": "caller", "http": 409, "retryable": true, "summary": "The approved destructive request is executing; retry reads its durable terminal result and never starts another side effect." },
     { "code": "NOT_FOUND", "class": "absence", "http": 404, "retryable": false, "summary": "No such object within this principal's visibility. An object in another tenant is NOT_FOUND, never FORBIDDEN — the distinction would itself be a cross-tenant disclosure." },
+    { "code": "UPLOAD_SCAN_BLOCKED", "class": "caller", "http": 422, "retryable": false, "summary": "Upload scan stopped the Deploy. Inspect the source or ask Dibbla support to review the attempt_id." },
+    { "code": "UPLOAD_SCAN_INCOMPLETE", "class": "upstream", "http": 503, "retryable": true, "summary": "Upload scan could not finish. Start a new Deploy or submit a new Deployment proposal. This does not establish a match." },
+    { "code": "REVIEW_INCOMPLETE", "class": "caller", "http": 422, "retryable": false, "summary": "Code review requires a review report and a user handbook with a valid subtitle." },
     { "code": "SCAN_CHANGED", "class": "caller", "http": 409, "retryable": false, "summary": "The Security scan report changed or disappeared while paging. Discard all collected pages and restart without a cursor; never merge report versions." },
     { "code": "CONFLICT", "class": "caller", "http": 409, "retryable": false, "summary": "The object's current state does not permit this transition." },
     { "code": "RATE_LIMITED", "class": "caller", "http": 429, "retryable": true, "summary": "Too many requests. Retry after the indicated interval." },

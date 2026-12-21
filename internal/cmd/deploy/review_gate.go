@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/dibbla-agents/dibbla-cli/internal/deploy/render"
 	"gopkg.in/yaml.v3"
 )
 
@@ -121,6 +122,18 @@ func hasPlaceholder(s string) bool {
 func fileExists(p string) bool {
 	info, err := os.Stat(p)
 	return err == nil && !info.IsDir()
+}
+
+// A local Code review rejection precedes the upload and has no attempt ID.
+func writeReviewGateJSON(w io.Writer, missing []missingArtifact) {
+	var message strings.Builder
+	message.WriteString("Code review is incomplete.")
+	for _, m := range missing {
+		fmt.Fprintf(&message, " Missing %s. %s.", m.what, m.hint)
+	}
+	r := render.NewJSON(w)
+	r.OnEvent(render.DeployEvent{Type: "error", Error: &render.DeployError{APIError: &render.APIError{Code: "REVIEW_INCOMPLETE", Message: message.String()}}})
+	r.OnDone()
 }
 
 // writeReviewGateError prints a human-readable explanation of why the

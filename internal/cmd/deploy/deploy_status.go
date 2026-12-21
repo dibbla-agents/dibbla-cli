@@ -36,6 +36,9 @@ A push to main prints the operation id:
   remote:   operation: deployment:2b1c…
   remote:   follow:    dibbla deploy status deployment:2b1c… --follow
 
+An Upload scan stop includes a reference for Dibbla support. With --json, read
+failure.code and failure.attempt_id, or api_error_code and attempt_id with --follow.
+
 Without --follow the current phase is printed and the command exits 0.
 With --follow the build log and rollout are streamed as they happen and the
 exit code is the deploy's: 0 when the app is live on the pushed commit,
@@ -94,6 +97,13 @@ func runDeployStatusCore(stdout, stderr io.Writer, apiURL, apiToken, id string, 
 		return reportOperationError(stderr, id, err)
 	}
 	if !follow {
+		if f := op.Failure; f != nil {
+			if stop := render.UploadStop(f.Code, f.AttemptID, false); stop != nil {
+				f.Summary, f.AttemptID = stop.Message, stop.AttemptID
+				op.Result, _ = json.Marshal(map[string]string{"result": "failed", "alias": op.Alias, "code": stop.Code, "attempt_id": stop.AttemptID, "message": stop.Message})
+				raw, _ = json.Marshal(op)
+			}
+		}
 		if jsonOut {
 			fmt.Fprintln(stdout, string(raw))
 			return 0
@@ -216,6 +226,9 @@ func terminalEvent(op *apps.Operation) render.DeployEvent {
 	default:
 		code, msg := "DEPLOY_FAILED", "the deploy failed"
 		if op.Failure != nil {
+			if stop := render.UploadStop(op.Failure.Code, op.Failure.AttemptID, false); stop != nil {
+				return render.DeployEvent{Type: "error", Ts: ts, Error: &render.DeployError{APIError: stop}}
+			}
 			if op.Failure.Code != "" {
 				code = op.Failure.Code
 			}

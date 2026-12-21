@@ -97,6 +97,7 @@ type ErrorResponse struct {
 
 // ErrorDetail contains error details
 type ErrorDetail struct {
+	AttemptID     string            `json:"attempt_id,omitempty"`
 	Code          string            `json:"code"`
 	Message       string            `json:"message"`
 	Details       []ValidationError `json:"details,omitempty"`
@@ -765,6 +766,12 @@ func upload(opts Options, archive []byte, appName string, r render.Renderer, com
 		}
 		return nil, fmt.Errorf("API error (status %d): %s", resp.StatusCode, string(respBody))
 	}
+	if stop := render.UploadStop(errResp.Error.Code, errResp.Error.AttemptID, false); stop != nil {
+		if r != nil {
+			r.OnEvent(render.DeployEvent{Type: "error", Error: &render.DeployError{APIError: stop, StatusCode: resp.StatusCode}})
+		}
+		return nil, fmt.Errorf("%s: %s", stop.Code, stop.Message)
+	}
 	if r != nil {
 		r.OnEvent(render.DeployEvent{
 			Type: "error",
@@ -814,6 +821,12 @@ func readStream(body io.Reader, r render.Renderer, complete func(*render.DeployR
 		}
 		if ev.Type == "result" && ev.Result != nil && complete != nil {
 			complete(ev.Result)
+		}
+		if ev.Type == "error" && ev.Error != nil && ev.Error.APIError != nil {
+			e := ev.Error.APIError
+			if stop := render.UploadStop(e.Code, e.AttemptID, false); stop != nil {
+				ev.Error = &render.DeployError{APIError: stop, StatusCode: ev.Error.StatusCode}
+			}
 		}
 		r.OnEvent(ev)
 		if ev.Type == "result" {

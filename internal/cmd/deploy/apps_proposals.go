@@ -9,6 +9,7 @@ import (
 
 	"github.com/dibbla-agents/dibbla-cli/internal/apps"
 	"github.com/dibbla-agents/dibbla-cli/internal/config"
+	"github.com/dibbla-agents/dibbla-cli/internal/deploy/render"
 	"github.com/dibbla-agents/dibbla-cli/internal/platform"
 	"github.com/spf13/cobra"
 )
@@ -53,7 +54,11 @@ var appsProposalsShowCmd = &cobra.Command{
 the API-owned decision capability. --diff additionally fetches the exact
 server-generated diff between the two immutable proposal revisions.
 
-With --json alone, stdout is the proposal API document. With --diff --json,
+After an Upload scan stop, show reports checks_error_code and attempt_id.
+The source is discarded. Submit a new proposal after an incomplete scan.
+For these stops, JSON contains the public status only and --diff returns null.
+
+Otherwise, --json prints the proposal API document. With --diff --json,
 stdout is one schema-versioned document containing the two unmodified API
 documents under proposal and diff.`,
 	Args: cobra.ExactArgs(2),
@@ -109,7 +114,7 @@ func init() {
 		}
 	}
 
-	appsProposalsListCmd.Flags().BoolVar(&proposalsListJSON, "json", false, "Print the raw API document")
+	appsProposalsListCmd.Flags().BoolVar(&proposalsListJSON, "json", false, "Print the proposal list as JSON")
 	appsProposalsShowCmd.Flags().BoolVar(&proposalsShowDiff, "diff", false, "Include the exact server-generated diff and evidence")
 	appsProposalsShowCmd.Flags().BoolVar(&proposalsShowJSON, "json", false, "Print machine-readable JSON")
 	appsProposalsCmd.AddCommand(appsProposalsListCmd, appsProposalsShowCmd, appsProposalsApproveCmd, appsProposalsDenyCmd, appsProposalsRetryCmd)
@@ -123,42 +128,46 @@ func runAppsProposalsListCore(stdout, stderr io.Writer, apiURL, apiToken, alias 
 	if err != nil {
 		return reportAppError(stderr, "proposals list", alias, err)
 	}
-	if proposalsPending {
-		// Select by index to preserve fields added by a newer API in JSON.
+	if jsonOut {
+		// Preserve unknown fields on ordinary proposals. A stopped upload
+		// only needs its public status, without evidence or raw diagnostics.
 		var doc map[string]json.RawMessage
 		var rows []json.RawMessage
-		if jsonOut && (json.Unmarshal(raw, &doc) != nil || json.Unmarshal(doc["proposals"], &rows) != nil || len(rows) != len(page.Proposals)) {
+		if json.Unmarshal(raw, &doc) != nil || json.Unmarshal(doc["proposals"], &rows) != nil || len(rows) != len(page.Proposals) {
 			return 1
 		}
-		filtered := page.Proposals[:0]
 		kept := []json.RawMessage{}
 		for i, p := range page.Proposals {
-			if p.Status != "ready" {
+			if proposalsPending && p.Status != "ready" {
 				continue
 			}
-			filtered = append(filtered, p)
-			if jsonOut {
-				kept = append(kept, rows[i])
+			if stop := render.UploadStop(p.ChecksErrorCode, p.AttemptID, true); stop != nil {
+				rows[i], _ = json.Marshal(stoppedProposal(&p, stop))
+			}
+			kept = append(kept, rows[i])
+		}
+		doc["proposals"], _ = json.Marshal(kept)
+		if proposalsPending {
+			doc["total"], _ = json.Marshal(len(kept))
+		}
+		if json.NewEncoder(stdout).Encode(doc) != nil {
+			return 1
+		}
+		return 0
+	}
+	if proposalsPending {
+		filtered := page.Proposals[:0]
+		for _, p := range page.Proposals {
+			if p.Status == "ready" {
+				filtered = append(filtered, p)
 			}
 		}
 		page.Proposals = filtered
-		if jsonOut {
-			doc["proposals"], _ = json.Marshal(kept)
-			doc["total"], _ = json.Marshal(len(kept))
-			if json.NewEncoder(stdout).Encode(doc) != nil {
-				return 1
-			}
-			return 0
-		}
 	}
 	if proposalsQuiet {
 		for _, p := range page.Proposals {
 			fmt.Fprintln(stdout, p.ID)
 		}
-		return 0
-	}
-	if jsonOut {
-		fmt.Fprintln(stdout, string(raw))
 		return 0
 	}
 	if len(page.Proposals) == 0 {
@@ -174,11 +183,18 @@ func runAppsProposalsListCore(stdout, stderr io.Writer, apiURL, apiToken, alias 
 			actor = "Gardener"
 		}
 		fmt.Fprintf(stdout, "   %-24s %-18s %-22s %-20s %s\n", p.ID, p.Status, orDash(p.Source), actor, reviewText(p.Title))
-		if p.Review != nil {
+		if stop := render.UploadStop(p.ChecksErrorCode, p.AttemptID, true); stop != nil {
+			fmt.Fprintf(stdout, "      %s — %s\n", stop.Code, stop.Message)
+		} else if p.Review != nil {
 			printGardenerReview(stdout, p)
 		}
 	}
 	return 0
+}
+
+func stoppedProposal(p *apps.Proposal, stop *render.APIError) map[string]any {
+	return map[string]any{"id": p.ID, "deployment_alias": p.DeploymentAlias, "status": p.Status,
+		"checks_error_code": stop.Code, "attempt_id": stop.AttemptID, "checks_error": stop.Message}
 }
 
 func runAppsProposalsShowCore(stdout, stderr io.Writer, apiURL, apiToken, alias, proposalID string, withDiff, jsonOut bool) int {
@@ -191,6 +207,20 @@ func runAppsProposalsShowCore(stdout, stderr io.Writer, apiURL, apiToken, alias,
 	}
 	if proposalsQuiet {
 		fmt.Fprintln(stdout, proposal.ID)
+		return 0
+	}
+	// A stopped proposal has discarded its source. A diff lookup would
+	// replace the actionable failure with a missing-revision error.
+	if stop := render.UploadStop(proposal.ChecksErrorCode, proposal.AttemptID, true); stop != nil {
+		if jsonOut {
+			doc := stoppedProposal(&proposal.Proposal, stop)
+			if withDiff {
+				doc = map[string]any{"schema_version": 1, "type": "proposal_review", "proposal": doc, "diff": nil}
+			}
+			writeJSONDocument(stdout, doc)
+		} else {
+			fmt.Fprintf(stdout, "%s — %s\n%s — %s\n", proposal.ID, proposal.Status, stop.Code, stop.Message)
+		}
 		return 0
 	}
 	var diff *apps.ProposalDiffResponse
@@ -316,6 +346,19 @@ func runAppsProposalActionCore(stdout, stderr io.Writer, apiURL, apiToken, alias
 	}
 	proposal, raw, err := apps.DecideProposal(apiURL, apiToken, alias, proposalID, action, answer)
 	if err != nil {
+		var body struct {
+			Error render.APIError `json:"error"`
+		}
+		if json.Unmarshal(raw, &body) == nil {
+			if stop := render.UploadStop(body.Error.Code, body.Error.AttemptID, true); stop != nil {
+				if jsonOut {
+					writeJSONDocument(stdout, map[string]any{"error": stop})
+				} else {
+					fmt.Fprintf(stderr, "%s — %s\n", stop.Code, stop.Message)
+				}
+				return 1
+			}
+		}
 		return reportAppError(stderr, "proposal "+action, alias, err)
 	}
 	if proposalsQuiet {
