@@ -445,8 +445,16 @@ Maintenance and Support (AI) turned on.
 
 ```bash
 dibbla apps maintenance ask "How are my apps?"
+# Use the conversation ID printed with the first answer.
+dibbla apps maintenance ask "Which one should I check first?" --conversation gcv_…
 dibbla apps maintenance ask "How many visits did we have?" --app my-app --json
 ```
+
+Gardener looks things up before the CLI prints the answer. Allow up to
+three minutes. To continue, use the follow-up command printed after the
+answer and replace the question. Without `--conversation` you start a new
+conversation. If Gardener suggests a change, open the link in Dibbla to
+review it. Asking a question never confirms a purchase.
 
 The CLI prints a complete answer or exits with an error. Use `--quiet` for
 the exit code alone. In JSON, `details.observations` shows coverage for the
