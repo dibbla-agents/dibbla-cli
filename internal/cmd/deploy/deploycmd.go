@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"github.com/dibbla-agents/dibbla-cli/internal/appusers"
 	"github.com/dibbla-agents/dibbla-cli/internal/cmd/mcp"
@@ -14,6 +15,7 @@ import (
 	"github.com/dibbla-agents/dibbla-cli/internal/deploy/render"
 	"github.com/dibbla-agents/dibbla-cli/internal/gitlink"
 	"github.com/dibbla-agents/dibbla-cli/internal/platform"
+	"github.com/dibbla-agents/dibbla-cli/internal/vcs"
 	isatty "github.com/mattn/go-isatty"
 	"github.com/spf13/cobra"
 )
@@ -138,10 +140,29 @@ Linked folders:
   is committed with -m, pushed to main, and the deploy the push started is
   followed to the end. Nothing new since main → "nothing new to deploy"
   (--force -m "…" redeploys the same tree as a new commit). main at Dibbla
-  ahead of the folder → refused with a git pull --rebase hint; no tarball is
-  ever sent from a linked folder, so the history stays one. --update is the
+  ahead of the folder → refused (see Starting version). --update is the
   default there (a push is a rolling update); runtime flags such as --env,
-  --port or --cpu are refused — use dibbla apps update or dibbla.yaml.`,
+  --port or --cpu are refused — use dibbla apps update or dibbla.yaml.
+  Where you are not allowed to git push to the app, the same command uploads
+  the folder instead (nothing is committed; .gitignore still holds).
+
+Starting version:
+  Dibbla refuses a deploy from a copy that is behind the app's latest version,
+  so nobody replaces a colleague's newer code without knowing. The refusal says
+  who deployed what and when; nothing is changed and the exit code is 22.
+  A linked folder's git history says which version it started from. Any other
+  folder is asked about once, at its first deploy of an app that already has a
+  version ("Ada deployed this app on … Is your copy up to date?"); after that
+  Dibbla compares by itself. Without a terminal there is nobody to ask, so that
+  first deploy is refused.
+  To catch up: dibbla clone <app> --into <new folder>, bring your changes over,
+  test, and deploy from there.
+  A CI job that deploys from its own checkout names the version its code
+  started from: --starting-version <commit>.
+  --force-overwrite is DANGEROUS: it replaces the newer version, and changes in
+  it that your copy lacks stop running. It asks you to type the app's name and
+  cannot be used without a terminal. --force is something else: it recreates
+  the running app and never skips this check.`,
 	Args: cobra.MaximumNArgs(1),
 	Run:  runDeploy,
 }
@@ -228,6 +249,13 @@ func runDeploy(cmd *cobra.Command, args []string) {
 			fmt.Fprintln(os.Stderr, "  hint: dibbla context use <name> to switch, or deploy from a folder that is not linked.")
 			os.Exit(1)
 		}
+		latest := latestOnce(cfg, target.App)
+		if uploadFromLinked(latest) {
+			if !checkLinkedAlias(os.Stderr, target.App) {
+				os.Exit(1)
+			}
+			os.Exit(runUpload(cmd, cfg, uploadSource{Path: absPath, App: target.App, Remote: remote, Latest: latest}))
+		}
 		if !checkGitModeFlags(cmd, os.Stderr, target.App) {
 			os.Exit(1)
 		}
@@ -241,10 +269,28 @@ func runDeploy(cmd *cobra.Command, args []string) {
 		os.Exit(runGitDeploy(gitDeployInput{
 			Dir: top, Remote: remote, Branch: "main", App: target.App,
 			Message: deployMessage, Force: deployForce,
-			APIURL: cfg.APIURL, APIToken: cfg.APIToken,
+			APIURL: cfg.APIURL, APIToken: cfg.APIToken, Refuse: refuseDeploy,
 		}, progress, os.Stderr, followDeployOperation(cfg.APIURL, cfg.APIToken)))
 	}
 
+	app := deployAlias
+	if app == "" {
+		app = filepath.Base(absPath)
+	}
+	os.Exit(runUpload(cmd, cfg, uploadSource{Path: absPath, App: app, Latest: latestOnce(cfg, app)}))
+}
+
+// uploadSource is the folder one upload deploys.
+type uploadSource struct {
+	Path string
+	App  string
+	// Remote is the Dibbla remote of a linked folder, "" for any other.
+	Remote string
+	Latest func() (*vcs.Info, error)
+}
+
+// runUpload deploys a folder as an archive and returns the exit code.
+func runUpload(cmd *cobra.Command, cfg *config.Config, src uploadSource) int {
 	var legacyAccess []string
 	for _, f := range []string{"require-login", "access-policy"} {
 		if cmd.Flags().Changed(f) {
@@ -254,7 +300,38 @@ func runDeploy(cmd *cobra.Command, args []string) {
 	appType, appUsers, err := appusers.CheckFlags(deployAppType, deployAppUsers, legacyAccess)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "✗ %v\n", err)
-		os.Exit(5)
+		return 5
+	}
+
+	folder := folderAppOf(cfg, src.App, src.Path)
+	known := deployStartingVersion
+	if cmd.Flags().Changed("starting-version") && !commitID.MatchString(known) {
+		fmt.Fprintln(os.Stderr, "✗ --starting-version takes a commit: 7 to 40 characters, 0-9 and a-f.")
+		return 1
+	}
+	if known == "" {
+		known = folder.recorded()
+	}
+	var files []string
+	update := deployUpdate
+	if src.Remote != "" {
+		if deployStartingVersion == "" {
+			fetched := gitlink.Fetch(src.Path, src.Remote, io.Discard) == nil
+			known = gitlink.StartingVersion(src.Path, src.Remote, "main", known, fetched)
+		}
+		if files, err = gitlink.Files(src.Path); err != nil {
+			fmt.Fprintf(os.Stderr, "✗ %v\n", err)
+			return 1
+		}
+		// The app exists; a rolling update is what a push does too.
+		update = !deployForce
+	}
+	start, refusal := startingVersion{
+		App: src.App, Known: known, Overwrite: deployForceOverwrite,
+		Latest: src.Latest, Interactive: interactive(), In: os.Stdin, Out: os.Stderr,
+	}.settle()
+	if refusal != nil {
+		return refuseDeploy(refusal)
 	}
 
 	r := selectRenderer()
@@ -262,10 +339,10 @@ func runDeploy(cmd *cobra.Command, args []string) {
 	opts := deploypkg.Options{
 		APIURL:          cfg.APIURL,
 		APIToken:        cfg.APIToken,
-		Path:            path,
+		Path:            src.Path,
 		Force:           deployForce,
-		Update:          deployUpdate,
-		Alias:           deployAlias,
+		Update:          update,
+		Alias:           src.App,
 		Env:             deployEnv,
 		EnvFile:         deployEnvFile,
 		ReplaceEnv:      deployReplaceEnv,
@@ -292,9 +369,26 @@ func runDeploy(cmd *cobra.Command, args []string) {
 		NoPublic:        deployNoPublic,
 		SkipReview:      deploySkipReview,
 		MCPAddress:      mcp.ServerAddress,
+		StartingVersion: start,
+		ForceOverwrite:  deployForceOverwrite,
+		Files:           files,
 	}
 
-	os.Exit(runWithRenderer(opts, r))
+	code, version := runWithRenderer(opts, r)
+	if err := folder.record(version); err != nil {
+		fmt.Fprintf(os.Stderr, "%s could not remember the version this folder was deployed as: %v\n", platform.Icon("⚠", "[!]"), err)
+	}
+	if code == 0 && src.Remote != "" && deployForceOverwrite {
+		fmt.Fprintf(os.Stderr, "This folder's git history does not have the version you just deployed. Before the next deploy: git fetch %s && git reset %s/main (your files stay as they are).\n", src.Remote, src.Remote)
+	}
+	return code
+}
+
+// latestOnce asks the server for app's latest version, at most once.
+func latestOnce(cfg *config.Config, app string) func() (*vcs.Info, error) {
+	return sync.OnceValues(func() (*vcs.Info, error) {
+		return vcs.GetInfo(cfg.APIURL, cfg.APIToken, app)
+	})
 }
 
 // runWithRenderer executes the deploy and guarantees the renderer sees a
@@ -302,7 +396,10 @@ func runDeploy(cmd *cobra.Command, args []string) {
 // one — local manifest validation, archive creation, the 50 MB limit,
 // network errors before NDJSON negotiation — and without this the error
 // would never render and the process would exit 0.
-func runWithRenderer(opts deploypkg.Options, r render.Renderer) int {
+//
+// version is the version of the app's code the deploy left running, "" when it
+// failed or the server does not say.
+func runWithRenderer(opts deploypkg.Options, r render.Renderer) (code int, version string) {
 	tr := &terminalTracking{Renderer: r}
 	_, err := deploypkg.Run(opts, tr)
 	var lost *deploypkg.StreamLostError
@@ -321,7 +418,12 @@ func runWithRenderer(opts deploypkg.Options, r render.Renderer) int {
 			},
 		})
 	}
-	return r.OnDone()
+	if d := tr.result; d != nil {
+		if version = d.Deployment.CommitSHA; version == "" {
+			version = d.VCSCommit
+		}
+	}
+	return r.OnDone(), version
 }
 
 // terminalTracking wraps a Renderer and records whether a terminal event
@@ -330,11 +432,15 @@ func runWithRenderer(opts deploypkg.Options, r render.Renderer) int {
 type terminalTracking struct {
 	render.Renderer
 	sawTerminal bool
+	result      *render.DeployResult
 }
 
 func (t *terminalTracking) OnEvent(ev render.DeployEvent) {
 	if ev.Type == "result" || ev.Type == "error" {
 		t.sawTerminal = true
+	}
+	if ev.Type == "result" {
+		t.result = ev.Result
 	}
 	t.Renderer.OnEvent(ev)
 }

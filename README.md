@@ -273,6 +273,35 @@ dibbla deploy -e NODE_ENV=production -e LOG_LEVEL=info
 dibbla deploy --env-file ../secrets/.env.prod -e LOG_LEVEL=debug  # bulk-load env vars (file < -e)
 ```
 
+#### When someone else has deployed (starting version)
+
+Dibbla refuses a deploy from a copy that is behind the app's latest version, so
+nobody replaces a colleague's newer code without knowing. Nothing is deployed,
+the refusal says who deployed what and when, and the exit code is `22`
+(`--json` carries `api_error_code` and `latest_version`).
+
+- **A folder linked with `dibbla clone` or `dibbla link`** is checked by its git
+  history.
+- **Any other folder** is asked about once, at its first deploy to an app that
+  already has a version: *"Ada Lovelace deployed this app on 21 Dec 2026 at 14:03
+  UTC. Is your copy up to date?"* After that the CLI remembers which version the
+  folder was deployed as. Without a terminal (CI, agents) that first deploy is
+  refused.
+- **A CI job that deploys from its own checkout** names the version its code
+  started from: `dibbla deploy --starting-version <commit>`.
+
+To catch up:
+
+```bash
+dibbla clone my-api --into ../my-api-latest   # the latest version, in a new folder
+# bring your changes over, test, then from that folder:
+dibbla deploy -m "feat: my change"
+```
+
+`--force-overwrite` is dangerous: it replaces the newer version with yours. It
+asks you to type the app's name and cannot be used without a terminal. It is not
+related to `--force`, which only recreates the running app.
+
 #### Follow a deploy started by `git push`
 
 Where the platform has opened `main` for push (apps under *immediate*

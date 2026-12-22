@@ -43,7 +43,7 @@ func TestCreateArchive_POSIXPaths(t *testing.T) {
 	}
 
 	// Build archive
-	archiveBytes, err := createArchive(dir)
+	archiveBytes, err := createArchive(dir, nil)
 	if err != nil {
 		t.Fatalf("createArchive failed: %v", err)
 	}
@@ -121,7 +121,7 @@ func TestCreateArchive_ExcludesCorrectPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	archiveBytes, err := createArchive(dir)
+	archiveBytes, err := createArchive(dir, nil)
 	if err != nil {
 		t.Fatalf("createArchive failed: %v", err)
 	}
@@ -310,7 +310,7 @@ func TestCreateArchive_Symlink_FileWithinRoot_Dereferenced(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	archiveBytes, err := createArchive(dir)
+	archiveBytes, err := createArchive(dir, nil)
 	if err != nil {
 		t.Fatalf("createArchive: %v", err)
 	}
@@ -352,7 +352,7 @@ func TestCreateArchive_Symlink_DirWithinRoot_Dereferenced(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	archiveBytes, err := createArchive(dir)
+	archiveBytes, err := createArchive(dir, nil)
 	if err != nil {
 		t.Fatalf("createArchive: %v", err)
 	}
@@ -401,7 +401,7 @@ func TestCreateArchive_Symlink_EscapingRoot_Skipped(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	archiveBytes, err := createArchive(dir)
+	archiveBytes, err := createArchive(dir, nil)
 	if err != nil {
 		t.Fatalf("createArchive: %v", err)
 	}
@@ -433,7 +433,7 @@ func TestCreateArchive_Symlink_Absolute_Skipped(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	archiveBytes, err := createArchive(dir)
+	archiveBytes, err := createArchive(dir, nil)
 	if err != nil {
 		t.Fatalf("createArchive: %v", err)
 	}
@@ -466,7 +466,7 @@ func TestCreateArchive_Symlink_Cycle_Terminates(t *testing.T) {
 		archiveErr   error
 	)
 	go func() {
-		archiveBytes, archiveErr = createArchive(dir)
+		archiveBytes, archiveErr = createArchive(dir, nil)
 		close(done)
 	}()
 	select {
@@ -494,7 +494,7 @@ func TestCreateArchive_Symlink_Broken_Skipped(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	archiveBytes, err := createArchive(dir)
+	archiveBytes, err := createArchive(dir, nil)
 	if err != nil {
 		t.Fatalf("createArchive: %v", err)
 	}

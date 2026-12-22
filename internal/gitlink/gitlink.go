@@ -455,6 +455,77 @@ func gitOut(dir string, stderr io.Writer, args ...string) (string, error) {
 	return out.String(), nil
 }
 
+// StartingVersion is the version of the app dir's copy is based on: the newest
+// commit of <remote>/<branch>, as last fetched, that HEAD contains. A deploy
+// by upload leaves a commit on Dibbla's side that HEAD does not have, so
+// recorded — the version the folder last became — wins until a pull brings
+// something newer. "" when neither is known. fetched says that the remote
+// was just fetched: a recorded version still missing then belongs to an app
+// that has since been deleted and created again.
+func StartingVersion(dir, remote, branch, recorded string, fetched bool) string {
+	base := ""
+	if out, err := git(dir, "merge-base", "HEAD", "refs/remotes/"+remote+"/"+branch); err == nil {
+		base = strings.TrimSpace(out)
+	}
+	if recorded == "" || base == "" {
+		return base + recorded
+	}
+	if _, err := git(dir, "cat-file", "-e", recorded+"^{commit}"); err != nil {
+		if fetched {
+			return base
+		}
+		return recorded
+	}
+	if _, err := git(dir, "merge-base", "--is-ancestor", recorded, base); err == nil {
+		return base
+	}
+	return recorded
+}
+
+// Fetch updates what dir knows about remote.
+func Fetch(dir, remote string, stderr io.Writer) error {
+	_, err := gitOut(dir, stderr, "fetch", "--quiet", remote)
+	return err
+}
+
+// Commit is who made one commit, and when.
+type Commit struct {
+	SHA, AuthorName, AuthorEmail string
+	CommittedAt                  time.Time
+}
+
+// ReadCommit describes the commit ref points at.
+func ReadCommit(dir, ref string) (Commit, error) {
+	var c Commit
+	out, err := git(dir, "log", "-1", "--format=%H%x00%an%x00%ae%x00%cI", ref)
+	if err != nil {
+		return c, err
+	}
+	f := strings.Split(strings.TrimSpace(out), "\x00")
+	if len(f) != 4 {
+		return c, fmt.Errorf("read commit %s", ref)
+	}
+	c.SHA, c.AuthorName, c.AuthorEmail = f[0], f[1], f[2]
+	c.CommittedAt, _ = time.Parse(time.RFC3339, f[3])
+	return c, nil
+}
+
+// Files lists what a commit of everything in dir would hold, relative to dir:
+// tracked and untracked files, .gitignore honoured, deleted ones left out.
+func Files(dir string) ([]string, error) {
+	out, err := git(dir, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+	if err != nil {
+		return nil, err
+	}
+	files := []string{}
+	for _, f := range strings.Split(out, "\x00") {
+		if f != "" {
+			files = append(files, f)
+		}
+	}
+	return files, nil
+}
+
 // Dirty reports whether dir's working tree or index holds anything a commit
 // would pick up: modified or deleted tracked files, or untracked files that
 // .gitignore does not exclude.

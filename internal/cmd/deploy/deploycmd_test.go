@@ -22,7 +22,7 @@ func TestRunWithRendererPreStreamFailure(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	code := runWithRenderer(deploypkg.Options{Path: dir}, render.NewQuiet(&out))
+	code, _ := runWithRenderer(deploypkg.Options{Path: dir}, render.NewQuiet(&out))
 
 	if code == 0 {
 		t.Fatalf("expected non-zero exit code, got 0; output: %q", out.String())

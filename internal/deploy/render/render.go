@@ -97,6 +97,9 @@ type ResultDeployment struct {
 	URL      string        `json:"url"`
 	Status   string        `json:"status"`
 	Services []ServiceView `json:"services,omitempty"`
+	// CommitSHA is the version the app now runs, also when the deploy changed
+	// no code and VCSCommit is empty.
+	CommitSHA string `json:"commit_sha,omitempty"`
 }
 
 // ServiceView is the per-service entry the renderers display. Mirrors the
@@ -185,6 +188,21 @@ type APIError struct {
 	// already names it; renderers use the field to tell a plan refusal
 	// apart and to make the link clickable.
 	UpgradeURL string `json:"upgrade_url,omitempty"`
+	// LatestVersion is the newer version a STARTING_VERSION_OUTDATED refusal
+	// protected (DIB-3496).
+	LatestVersion *LatestVersion `json:"latest_version,omitempty"`
+}
+
+// LatestVersion mirrors models.LatestVersion on the server: who deployed the
+// app's latest version and when.
+type LatestVersion struct {
+	SHA             string     `json:"sha"`
+	ShortSHA        string     `json:"short_sha,omitempty"`
+	AuthorName      string     `json:"author_name,omitempty"`
+	AuthorEmail     string     `json:"author_email,omitempty"`
+	DeployedAt      *time.Time `json:"deployed_at,omitempty"`
+	DeployID        string     `json:"deploy_id,omitempty"`
+	StartingVersion string     `json:"starting_version,omitempty"`
 }
 
 // IsPlanRefusal reports whether the error is a plan refusal that names its

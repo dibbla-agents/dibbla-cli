@@ -47,6 +47,9 @@ func (j *JSONRenderer) OnDone() int {
 			"vcs_commit": j.result.VCSCommit,
 			"elapsed_ms": time.Since(j.startedAt).Milliseconds(),
 		}
+		if j.result.Deployment.CommitSHA != "" {
+			out["commit_sha"] = j.result.Deployment.CommitSHA
+		}
 		if j.result.SupportNotice != "" {
 			out["support_notice"] = j.result.SupportNotice
 		}

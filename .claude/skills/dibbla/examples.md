@@ -287,9 +287,13 @@ git -C my-app log --oneline
 git -C my-app diff HEAD~1 --stat          # what changed between the last two deploys
 
 # Dibbla is the app's history: the way to add a commit is to deploy.
-cd my-app && dibbla deploy . --alias my-app -m "fix: …" --update
-# `git push` to the Dibbla remote answers 403 by design (push is not permitted; use the deploy pipeline).
-# If that already happened: tell the user Dibbla saves what is deployed, then deploy as above.
+cd my-app && dibbla deploy -m "fix: …"    # commits, pushes to Dibbla and follows the deploy
+# `git push origin main` does the same where you may push to the app. Where you may not, the push is
+# refused and `dibbla deploy` uploads the folder instead — so use deploy, which works in both cases.
+
+# Someone deployed after you cloned → the deploy is refused (exit 22) and nothing changes.
+# Get their version, bring your changes over, test, ask the user, deploy from the new folder:
+dibbla clone my-app --into ../my-app-latest
 ```
 
 ### Saving work from a local git repo with no remote
@@ -1464,10 +1468,10 @@ git log --oneline -5                      # one line per deploy; HEAD = what is 
 #    local commits are fine, they just never leave this machine via git)
 $EDITOR src/export.js
 
-# 4. Ship it back the only way that exists: a deploy. --update keeps the
-#    app's env vars and secrets, which were never in the clone anyway.
+# 4. Ship it back with a deploy: it commits, pushes to Dibbla and follows. The
+#    app keeps its env vars and secrets, which were never in the clone anyway.
 #    Guardrails still apply: review, REVIEW.md, user confirmation.
-dibbla deploy . --alias my-app -m "fix: paginate /export" --update
+dibbla deploy -m "fix: paginate /export"
 
 # ── Machine A (later) ──────────────────────────────────────────────
 # A's working copy is now behind. In A's linked folder:
@@ -1485,7 +1489,8 @@ dibbla clone my-app --ref 3f2a9c1 --into ./my-app-3f2a9c1
 
 Things that trip agents up here:
 
-- **`git push` answers 403 by design** (`push is not permitted; use the deploy pipeline`). Do not try it, and do not answer the 403 by proposing a GitHub/GitLab remote — Dibbla already holds the history. Say so to the user in their own language ("Dibbla saves what you deploy; deploy is the way to save") and run `dibbla deploy . --alias my-app -m "…" --update`.
+- **`git push` is refused?** Not everyone may push to an app directly. Do not work around it and do not answer it by proposing a GitHub/GitLab remote — Dibbla already holds the history. Run `dibbla deploy -m "…"` in the linked folder: it uploads the folder where a push is not allowed. A push refused with `fetch first` is something else: your copy is behind the latest version, see below.
+- **The deploy is refused with exit `22`** — a colleague (or another agent) deployed after this copy was taken, or Dibbla cannot tell which version an unlinked folder started from. Nothing was deployed. `dibbla clone my-app --into ../my-app-latest`, bring the changes over without dropping theirs, test, tell the user who deployed what, and deploy from the new folder when they agree. Never use `--force-overwrite` on your own.
 - **Only deployed state syncs.** If the user says "the change I made this morning is missing", it was never deployed from the other machine — ask them to deploy from there, then re-clone.
 - **No secrets in the clone — but the list of names is.** `.env`, `.env.local`, `*.pem`, `*.key` are filtered from VCS; `.env.example` is kept, so the clone tells you what the app needs. The app already has its values on the platform (`deploy --update` preserves them); to run it here, `dibbla env pull` writes the variables and the secrets' names to `.env.local`, and you fill in development values — see "Set up a local development environment".
 - **The team already keeps the code on GitHub/GitLab?** Then clone from there — branches, collaborators — and use `dibbla clone` to inspect what was actually deployed (`git diff` between the two answers "is prod behind main?"). Never *introduce* GitHub for the sake of saving; a missing remote is not a problem.
