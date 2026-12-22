@@ -157,8 +157,13 @@ Starting version:
   first deploy is refused.
   To catch up: dibbla clone <app> --into <new folder>, bring your changes over,
   test, and deploy from there.
-  A CI job that deploys from its own checkout names the version its code
-  started from: --starting-version <commit>.
+  A CI job that deploys from its own checkout has nobody to ask and is refused
+  too, unless it names the version its code started from:
+  --starting-version <commit>. Use the version of that job's last successful
+  deploy ("commit_sha" in its --json output). Do not look up the latest version
+  right before the deploy and pass that: the check then checks nothing, and a
+  colleague's newer code is replaced without a trace. Easiest is to make GitHub
+  the app's code source.
   --force-overwrite is DANGEROUS: it replaces the newer version, and changes in
   it that your copy lacks stop running. It asks you to type the app's name and
   cannot be used without a terminal. --force is something else: it recreates

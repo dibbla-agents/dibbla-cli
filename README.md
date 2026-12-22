@@ -287,8 +287,13 @@ the refusal says who deployed what and when, and the exit code is `22`
   UTC. Is your copy up to date?"* After that the CLI remembers which version the
   folder was deployed as. Without a terminal (CI, agents) that first deploy is
   refused.
-- **A CI job that deploys from its own checkout** names the version its code
-  started from: `dibbla deploy --starting-version <commit>`.
+- **A CI job that deploys from its own checkout** is refused as well, unless it
+  names the version its code started from: `dibbla deploy --starting-version
+  <commit>`. Save `commit_sha` from the `--json` output of the job's last
+  successful deploy and pass that. Do not look up the latest version right before
+  the deploy and pass it: the check then checks nothing, and a colleague's newer
+  code is replaced without a trace. Easiest is to make GitHub the app's code
+  source (`dibbla apps source set <app> github`).
 
 To catch up:
 

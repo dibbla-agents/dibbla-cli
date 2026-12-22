@@ -35,7 +35,7 @@ var (
 
 func init() {
 	deployCmd.Flags().BoolVar(&deployForceOverwrite, "force-overwrite", false, "DANGEROUS: deploy even though someone deployed a newer version, and replace their code with yours. Asks you to type the app's name; needs a terminal. Not the same as --force")
-	deployCmd.Flags().StringVar(&deployStartingVersion, "starting-version", "", "Commit of the app's version this code started from, for a CI job that deploys from its own checkout; refused if it is not the latest version")
+	deployCmd.Flags().StringVar(&deployStartingVersion, "starting-version", "", "Commit of the app's version this code started from, for a CI job that deploys from its own checkout: the version of its last successful deploy, never the latest one looked up just before. Refused if it is not the latest version")
 }
 
 var commitID = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
@@ -100,7 +100,7 @@ func (s startingVersion) unknown(info *vcs.Info) *render.APIError {
 	msg := fmt.Sprintf("Dibbla cannot tell that your copy of %s is up to date, so nothing was deployed and %s keeps running unchanged. "+
 		"%s deployed the latest version, %s%s.\n%s", s.App, s.App, who, short(info.LatestSHA), when, catchUp(s.App))
 	if platform.IsCI() {
-		msg += "\nIn a CI job that deploys from its own checkout, say which version the code started from with --starting-version (see dibbla deploy --help)."
+		msg += "\nIn a CI job that deploys from its own checkout, pass the version of its last successful deploy with --starting-version (see dibbla deploy --help)."
 	}
 	return &render.APIError{Code: render.CodeStartingVersionUnknown, Message: msg, LatestVersion: latestVersion(info, "")}
 }
