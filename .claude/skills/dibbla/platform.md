@@ -158,7 +158,7 @@ Any driver works without PostgreSQL 17 "direct TLS". The value never leaves Dibb
 
    Source of truth: `app-hosting-service/deploy-api/internal/extractor/extractor.go`, `skippedDirs` (list as of 2026-08-23; a test pins it, so it cannot change silently).
 
-The CLI enforces a **50 MB archive cap** before upload. Server-side per-file and per-commit size caps are hard rejections — exceeding them fails the deploy with `ErrCodeVCSFiltered`.
+The CLI enforces a **50 MB archive cap** before upload. The server also refuses a project over 200 MB unpacked or 1000 files and folders, with `ARCHIVE_TOO_LARGE`. Server-side per-file and per-commit size caps are hard rejections — exceeding them fails the deploy with `VCS_FILTERED`. Each message names what is too large, by how much and what to change. The same project gives the same answer every time, so change it before deploying again: leave out what the app does not need, such as build output, or move large files to a storage bucket. **`.dibblaignore` does not make the upload smaller.** It only helps with `VCS_FILTERED`.
 
 Use `.dibblaignore` (gitignore syntax, at the deploy root) to silence layer-2 warnings on intentionally-excluded paths and to keep generated/large artifacts out of Dibbla's managed VCS history. Full syntax in `reference.md` (~line 178). Note: **`.dibblaignore` is a VCS filter only** — adding a path to it does not remove that path from the Docker build context, and leaving a path out of it does not guarantee the path reaches the build context either (layer 3 decides that, and `.dibblaignore` has no influence over it). If you need to keep something out of the image, use a `.dockerignore` as well.
 
