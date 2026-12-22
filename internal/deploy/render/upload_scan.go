@@ -10,9 +10,9 @@ func UploadStop(code, attemptID string, proposal bool) *APIError {
 	var message string
 	switch code {
 	case "UPLOAD_SCAN_BLOCKED":
-		message = "Upload scan found a match and stopped the Deploy before the build."
+		message = "Upload scan detected possible malware and stopped the Deploy before the build."
 		if proposal {
-			message = "Upload scan found a match and stopped the Deployment proposal."
+			message = "Upload scan detected possible malware and stopped the Deployment proposal."
 		}
 		message += " Check the source files or ask Dibbla support to review this attempt."
 	case "UPLOAD_SCAN_INCOMPLETE":
