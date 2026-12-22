@@ -312,6 +312,26 @@ in-process calls. The reason: when `update` self-replaces, the next
 subprocess automatically picks up the new binary on disk. See
 `internal/cmd/initcmd/`.
 
+## What a login says about registration (DIB-3430)
+
+The CLI measures nothing and must not start to: no telemetry, no client name, no
+extra parameter. Where Analytics is on, auth-service reads the registration path
+of a **new** account from addresses the login already uses:
+
+- Browser login: `return_to` is `<app>/auth/handoff?redirect_uri=http://127.0.0.1:<port>/callback?state=…`
+  (`auth.BuildLoginURL`). The `state` in the callback is what tells the CLI from the
+  desktop app, which uses the same hand-off without one. `TestBuildLoginURL` pins it.
+- `dibbla login --device`: the portal's `/device` page.
+- A connection is the CLI session itself (`POST /api/v1/cli-sessions` or the redeemed
+  device code). `--api-key` and older versions that create an API token are not seen.
+
+It cannot tell how the person found Dibbla, which agent ran the command, or whether
+the install script or a package manager was used. Those stay unknown. The person
+answers the Analytics question in the browser, never in the terminal, and the login
+works the same whatever they answer. The contract is `docs/acquisition.md` in
+app-hosting-service. Changing either address changes the measurement: update
+`auth-service/handlers/registration.go` first.
+
 ## Complete Security scan reads (DIB-1683)
 
 DIB-1687 aligns the capability contract with MCP's temporary Security scan
