@@ -14,7 +14,7 @@ func TestCheckArchiveSize(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	archive, err := createArchive(dir)
+	archive, err := createArchive(dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

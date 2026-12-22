@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -20,6 +21,13 @@ type Info struct {
 	CloneURLWithEnvToken string  `json:"clone_url_with_env_token"`
 	CLICommand           string  `json:"cli_command"`
 	RunningSHA           string  `json:"running_sha,omitempty"`
+	// CanPush is whether this login may git push to the app at all; nil from
+	// a server too old to say.
+	CanPush *bool `json:"can_push,omitempty"`
+	// StartingVersionCheck is whether the server refuses an upload to this
+	// app whose starting version is not the latest version (DIB-3497). False
+	// from a server without the check.
+	StartingVersionCheck bool `json:"starting_version_check,omitempty"`
 	// MainDeploy is the deploy a push to main started for LatestSHA
 	// (DIB-903): its phase and, when it failed, why.
 	MainDeploy *MainDeploy `json:"main_deploy,omitempty"`
@@ -57,9 +65,9 @@ func (e *APIError) Error() string {
 // GetInfo fetches /api/deploy/deployments/<alias>/vcs/info.
 func GetInfo(apiURL, apiToken, alias string) (*Info, error) {
 	base := strings.TrimSuffix(apiURL, "/")
-	url := fmt.Sprintf("%s/api/deploy/deployments/%s/vcs/info", base, alias)
+	endpoint := fmt.Sprintf("%s/api/deploy/deployments/%s/vcs/info", base, url.PathEscape(alias))
 
-	req, err := http.NewRequest(http.MethodGet, url, nil)
+	req, err := http.NewRequest(http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, fmt.Errorf("create request: %w", err)
 	}

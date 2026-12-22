@@ -452,6 +452,8 @@ func (t *TTY) printFailure() {
 
 	if IsPlanRefusal(t.errEv) {
 		t.printPlanRefusal(t.errEv.APIError)
+	} else if IsCopyNotLatest(t.errEv) {
+		t.printCopyNotLatest(t.errEv.APIError)
 	} else if t.errEv.APIError != nil {
 		// "✗ CODE: message" — only the glyph + code carry red weight;
 		// message in white so it's still legible without saturating.
@@ -505,6 +507,18 @@ func (t *TTY) printPlanRefusal(e *APIError) {
 	if e.Documentation != "" {
 		fmt.Fprintln(t.w)
 		fmt.Fprintf(t.w, "  %s %s\n", t.paint("Docs:", colorDim), t.paint(e.Documentation, colorBright))
+	}
+}
+
+// printCopyNotLatest draws a deploy stopped to protect a newer version: the
+// explanation as written, without the code, which stays in --json.
+func (t *TTY) printCopyNotLatest(e *APIError) {
+	for i, line := range strings.Split(strings.TrimRight(e.Message, "\n"), "\n") {
+		if i == 0 {
+			fmt.Fprintf(t.w, "  %s %s\n", t.paint("✗", colorRed+colorBold), t.paint(line, colorWhite+colorBold))
+			continue
+		}
+		fmt.Fprintf(t.w, "    %s\n", t.paint(line, colorWhite))
 	}
 }
 

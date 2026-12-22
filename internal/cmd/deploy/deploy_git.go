@@ -1,6 +1,7 @@
 package deploy
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"net/url"
@@ -30,6 +31,10 @@ import (
 // deploy the push started. Old habits, skills and scripts keep working and
 // the history stays one. Folders without a Dibbla remote take the tarball
 // path exactly as before.
+//
+// Two linked deploys are uploads all the same (DIB-3497): one from a folder
+// that may not push, where git push would only be refused, and one with
+// --force-overwrite, which a push can never do. See uploadFromLinked.
 
 // gitDeployInput is what the git path needs from the command.
 type gitDeployInput struct {
@@ -41,6 +46,9 @@ type gitDeployInput struct {
 	// Force redeploys even when main at Dibbla already carries HEAD.
 	Force            bool
 	APIURL, APIToken string
+	// Refuse shows a deploy stopped because the folder is behind, and
+	// returns the exit code.
+	Refuse func(*render.APIError) int
 }
 
 // gitFlagsNotInGitMode are the tarball-deploy flags that have no meaning
@@ -68,13 +76,22 @@ func linkedFolder(dir string) (top, remote string, target gitlink.Target, ok boo
 	return top, remote, target, ok
 }
 
+// checkLinkedAlias refuses an --alias that names another app than the folder
+// is linked to.
+func checkLinkedAlias(stderr io.Writer, app string) bool {
+	if deployAlias == "" || deployAlias == app {
+		return true
+	}
+	fmt.Fprintf(stderr, "%s this folder is linked to %s; --alias %s would deploy it as another app.\n", platform.Icon("❌", "[X]"), app, deployAlias)
+	fmt.Fprintln(stderr, "  hint: deploy another app from a folder that is not linked, or dibbla clone that app first.")
+	return false
+}
+
 // checkGitModeFlags refuses the flags a push cannot honour and an --alias
 // that names another app than the folder is linked to.
 func checkGitModeFlags(cmd *cobra.Command, stderr io.Writer, app string) bool {
 	bad := platform.Icon("❌", "[X]")
-	if deployAlias != "" && deployAlias != app {
-		fmt.Fprintf(stderr, "%s this folder is linked to %s; --alias %s would deploy it as another app.\n", bad, app, deployAlias)
-		fmt.Fprintln(stderr, "  hint: deploy another app from a folder that is not linked, or dibbla clone that app first.")
+	if !checkLinkedAlias(stderr, app) {
 		return false
 	}
 	var used []string
@@ -86,6 +103,10 @@ func checkGitModeFlags(cmd *cobra.Command, stderr io.Writer, app string) bool {
 	if len(used) > 0 {
 		fmt.Fprintf(stderr, "%s %s cannot be set on a deploy from a linked folder: the push deploys the commit with the app's stored configuration.\n", bad, strings.Join(used, ", "))
 		fmt.Fprintln(stderr, "  hint: change runtime settings with `dibbla apps update`, or put them in dibbla.yaml and commit.")
+		return false
+	}
+	if cmd.Flags().Changed("starting-version") {
+		fmt.Fprintf(stderr, "%s --starting-version cannot be set on a deploy from a linked folder: its git history says which version it started from.\n", bad)
 		return false
 	}
 	// The platform gates every deploy on REVIEW.md and the handbook
@@ -181,10 +202,7 @@ func runGitDeploy(in gitDeployInput, stdout, stderr io.Writer, follow func(opID 
 		return 1
 	}
 	if sync.Behind > 0 {
-		fmt.Fprintf(stderr, "%s fetch first: %s at Dibbla has %s this folder does not (another deploy or an MCP patch).\n", bad, sync.Upstream, plural(sync.Behind, "commit"))
-		fmt.Fprintf(stderr, "  run:  git pull --rebase %s %s\n", in.Remote, in.Branch)
-		fmt.Fprintln(stderr, "  then: dibbla deploy again. Nothing was deployed.")
-		return 1
+		return in.Refuse(in.behind())
 	}
 	if sync.Ahead == 0 {
 		if !in.Force {
@@ -205,15 +223,23 @@ func runGitDeploy(in gitDeployInput, stdout, stderr io.Writer, follow func(opID 
 	}
 
 	fmt.Fprintf(stdout, "%s Pushing to %s (%s)…\n", platform.Icon("🚀", "[PUSH]"), in.App, sync.Upstream)
-	out, err := pushMain(in.Dir, in.Remote, in.Branch, stderr)
+	// Held back until the outcome is known: a push that lost the race to
+	// another deploy gets the explanation, not git's rejection.
+	var pushOutput bytes.Buffer
+	out, err := pushMain(in.Dir, in.Remote, in.Branch, &pushOutput)
+	if err != nil && (strings.Contains(out, "fetch first") || strings.Contains(out, "non-fast-forward")) {
+		if err := gitlink.Fetch(in.Dir, in.Remote, stderr); err != nil {
+			fmt.Fprintf(stderr, "%s fetch from Dibbla: %v\n", bad, err)
+		}
+		return in.Refuse(in.behind())
+	}
+	_, _ = pushOutput.WriteTo(stderr)
 	if err != nil {
 		if planRefusedPush.MatchString(out) {
 			// The platform's own "remote:" lines above already said it
 			// (DIB-1045): why, that the apps keep running, and the link.
 			// Only what the push did is added.
 			fmt.Fprintf(stderr, "%s Nothing was deployed: main at Dibbla is unchanged and %s keeps running.\n", platform.Icon("●", "[i]"), in.App)
-		} else if strings.Contains(out, "fetch first") || strings.Contains(out, "non-fast-forward") {
-			fmt.Fprintf(stderr, "%s push rejected: main at Dibbla moved while deploying. Run git pull --rebase %s %s and deploy again.\n", bad, in.Remote, in.Branch)
 		} else {
 			fmt.Fprintf(stderr, "%s %v\n", bad, err)
 		}
@@ -226,6 +252,31 @@ func runGitDeploy(in gitDeployInput, stdout, stderr io.Writer, follow func(opID 
 		return 1
 	}
 	return follow(m[1])
+}
+
+// behind explains a folder whose main is behind Dibbla's, from the commits
+// just fetched.
+func (in gitDeployInput) behind() *render.APIError {
+	upstream := in.Remote + "/" + in.Branch
+	info := &vcs.Info{}
+	if c, err := gitlink.ReadCommit(in.Dir, upstream); err == nil {
+		info.LatestSHA = c.SHA
+		info.LatestCommit = &vcs.Commit{SHA: c.SHA, AuthorName: c.AuthorName, AuthorEmail: c.AuthorEmail, CommittedAt: c.CommittedAt}
+	}
+	return outdated(in.App, gitlink.StartingVersion(in.Dir, in.Remote, in.Branch, "", true), info,
+		fmt.Sprintf("git pull --rebase %s %s", in.Remote, in.Branch))
+}
+
+// uploadFromLinked is true when the deploy from a linked folder has to be an
+// upload: this login may not push to the app, or the person overwrites. A
+// server that does not say whether a push is allowed gets the push, as
+// always.
+func uploadFromLinked(latest func() (*vcs.Info, error)) bool {
+	if deployForceOverwrite {
+		return true
+	}
+	info, err := latest()
+	return err == nil && info.CanPush != nil && !*info.CanPush
 }
 
 // followDeployOperation renders the push-started operation the way

@@ -3,6 +3,7 @@ package render
 import (
 	"fmt"
 	"io"
+	"strings"
 	"time"
 )
 
@@ -39,6 +40,9 @@ func (q *Quiet) OnDone() int {
 		if q.errEv.APIError != nil {
 			code = q.errEv.APIError.Code
 			msg = q.errEv.APIError.Message
+			if IsCopyNotLatest(q.errEv) {
+				msg = strings.ReplaceAll(msg, "\n", " ") // one line is what --quiet promises
+			}
 		}
 		fmt.Fprintf(q.out, "✗ %s: %s\n", code, msg)
 		return exitCodeFor(q.errEv)

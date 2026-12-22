@@ -114,6 +114,12 @@ func (l *Log) handleError(e *DeployError) {
 		}
 		printlnTo(l.out, "")
 	}
+	// Likewise a deploy stopped to protect a newer version (DIB-3497).
+	if IsCopyNotLatest(e) {
+		printlnTo(l.out, "")
+		printlnTo(l.out, strings.TrimRight(e.APIError.Message, "\n"))
+		printlnTo(l.out, "")
+	}
 	// Only print the fenced BUILD OUTPUT block when there's real build
 	// context — pre-build failures (auth, validation, archive size) get a
 	// plain log line and the structured stderr event, no fake fence.
@@ -220,6 +226,8 @@ type structuredFailureEvent struct {
 	// UpgradeCommand is "dibbla upgrade" when the refusal is lifted by
 	// upgrading Hobby to Business (DIB-1047): the payment link, one command away.
 	UpgradeCommand string `json:"upgrade_command,omitempty"`
+	// LatestVersion is the newer version the refusal protected (DIB-3497).
+	LatestVersion *LatestVersion `json:"latest_version,omitempty"`
 }
 
 func structuredFailure(e *DeployError) structuredFailureEvent {
@@ -245,6 +253,7 @@ func structuredFailure(e *DeployError) structuredFailureEvent {
 		out.Message = e.APIError.Message
 		out.Documentation = e.APIError.Documentation
 		out.UpgradeURL = e.APIError.UpgradeURL
+		out.LatestVersion = e.APIError.LatestVersion
 		if upgrade.CommandHint(e.APIError.Code, e.APIError.UpgradeURL) != "" {
 			out.UpgradeCommand = "dibbla upgrade"
 		}

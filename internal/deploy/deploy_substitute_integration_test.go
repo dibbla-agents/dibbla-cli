@@ -49,7 +49,7 @@ services:
 	t.Setenv("BUILD_VERSION", "v9.9.9")
 	t.Setenv("HOME", "/home/erik")
 
-	archive, err := createArchive(dir)
+	archive, err := createArchive(dir, nil)
 	if err != nil {
 		t.Fatalf("createArchive: %v", err)
 	}

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/dibbla-agents/dibbla-cli/internal/deploy/render"
 	"github.com/dibbla-agents/dibbla-cli/internal/gitlink"
 )
 
@@ -61,8 +62,15 @@ func gitEnv(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 }
 
+// lastRefusal is what the last refused deploy from input() explained.
+var lastRefusal *render.APIError
+
 func input(work string, msg string, force bool) gitDeployInput {
-	return gitDeployInput{Dir: work, Remote: "origin", Branch: "main", App: "shop", Message: msg, Force: force}
+	return gitDeployInput{Dir: work, Remote: "origin", Branch: "main", App: "shop", Message: msg, Force: force,
+		Refuse: func(e *render.APIError) int {
+			lastRefusal = e
+			return render.ExitCopyNotLatest
+		}}
 }
 
 func TestLinkedFolderIsTheRepositoryRootOnly(t *testing.T) {
@@ -195,27 +203,15 @@ func TestGitDeployRefusesWhenDibblaMainIsAhead(t *testing.T) {
 	gitEnv(t)
 	work, bare := linkedRepo(t)
 	// An MCP patch lands on Dibbla's main behind the folder's back.
-	other := filepath.Join(t.TempDir(), "other")
-	git(t, filepath.Dir(other), "clone", "--quiet", bare, other)
-	git(t, other, "config", "user.name", "t")
-	git(t, other, "config", "user.email", "t@example.com")
-	os.WriteFile(filepath.Join(other, "patched.txt"), []byte("mcp\n"), 0o644)
-	git(t, other, "add", ".")
-	git(t, other, "commit", "--quiet", "-m", "mcp patch")
-	git(t, other, "push", "--quiet", "origin", "main")
-	remoteHead := git(t, bare, "rev-parse", "refs/heads/main")
+	remoteHead := commitElsewhere(t, bare)
 
 	os.WriteFile(filepath.Join(work, "app.py"), []byte("print('v2')\n"), 0o644)
 	var stdout, stderr bytes.Buffer
 	code := runGitDeploy(input(work, "feat: v2", false), &stdout, &stderr, func(string) int { t.Fatal("must not deploy"); return 0 })
-	if code != 1 {
+	if code != render.ExitCopyNotLatest {
 		t.Fatalf("exit %d\nstdout:\n%s\nstderr:\n%s", code, stdout.String(), stderr.String())
 	}
-	for _, want := range []string{"fetch first", "git pull --rebase origin main", "Nothing was deployed"} {
-		if !strings.Contains(stderr.String(), want) {
-			t.Errorf("stderr lacks %q:\n%s", want, stderr.String())
-		}
-	}
+	assertBehind(t, remoteHead, stderr.String())
 	if git(t, bare, "rev-parse", "refs/heads/main") != remoteHead {
 		t.Fatal("Dibbla main moved")
 	}
@@ -223,6 +219,60 @@ func TestGitDeployRefusesWhenDibblaMainIsAhead(t *testing.T) {
 	if git(t, work, "status", "--porcelain") != "" || git(t, work, "log", "-1", "--format=%s") != "feat: v2" {
 		t.Fatal("local change was not committed before the refusal")
 	}
+}
+
+// assertBehind checks the explanation of a refused linked deploy: who, when,
+// what to do, and none of git's own words.
+func assertBehind(t *testing.T, latest, stderr string) {
+	t.Helper()
+	if lastRefusal == nil || lastRefusal.Code != render.CodeStartingVersionOutdated {
+		t.Fatalf("refusal %+v", lastRefusal)
+	}
+	for _, want := range []string{"nothing was deployed", "t deployed the latest version, " + latest[:12] + " on ", " UTC",
+		"dibbla clone shop", "git pull --rebase origin main"} {
+		if !strings.Contains(lastRefusal.Message, want) {
+			t.Errorf("explanation lacks %q:\n%s", want, lastRefusal.Message)
+		}
+	}
+	if lastRefusal.LatestVersion == nil || lastRefusal.LatestVersion.SHA != latest {
+		t.Errorf("latest version %+v, want %s", lastRefusal.LatestVersion, latest)
+	}
+	if strings.Contains(stderr, "rejected") || strings.Contains(stderr, "fetch first") {
+		t.Errorf("git's own rejection reached the customer:\n%s", stderr)
+	}
+}
+
+// Someone deploys between the comparison and the push: same explanation.
+func TestGitDeployThatLosesTheRaceIsExplained(t *testing.T) {
+	gitEnv(t)
+	work, bare := linkedRepo(t)
+	os.WriteFile(filepath.Join(work, "app.py"), []byte("print('v2')\n"), 0o644)
+	var latest string
+	orig := pushMain
+	pushMain = func(dir, remote, branch string, stderr io.Writer) (string, error) {
+		latest = commitElsewhere(t, bare)
+		return orig(dir, remote, branch, stderr)
+	}
+	t.Cleanup(func() { pushMain = orig })
+	lastRefusal = nil
+	var stdout, stderr bytes.Buffer
+	code := runGitDeploy(input(work, "feat: v2", false), &stdout, &stderr, func(string) int { t.Fatal("must not deploy"); return 0 })
+	if code != render.ExitCopyNotLatest {
+		t.Fatalf("exit %d, stderr:\n%s", code, stderr.String())
+	}
+	assertBehind(t, latest, stderr.String())
+}
+
+// commitElsewhere puts a colleague's commit on Dibbla's main.
+func commitElsewhere(t *testing.T, bare string) string {
+	t.Helper()
+	other := filepath.Join(t.TempDir(), "other")
+	git(t, filepath.Dir(other), "clone", "--quiet", bare, other)
+	os.WriteFile(filepath.Join(other, "colleague.txt"), []byte("theirs\n"), 0o644)
+	git(t, other, "add", ".")
+	git(t, other, "commit", "--quiet", "-m", "colleague")
+	git(t, other, "push", "--quiet", "origin", "main")
+	return git(t, bare, "rev-parse", "refs/heads/main")
 }
 
 func TestGitDeployWithoutOperationIdFails(t *testing.T) {

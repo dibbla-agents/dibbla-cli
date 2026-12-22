@@ -12,6 +12,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"os"
+	pathpkg "path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -24,6 +25,7 @@ type DeployResponse struct {
 	Warnings   []string   `json:"warnings,omitempty"`
 	Status     string     `json:"status"`
 	Deployment Deployment `json:"deployment"`
+	VCSCommit  string     `json:"vcs_commit,omitempty"`
 	// The MCP answer of a deploy (DIB-1225), on the legacy single-JSON path
 	// too, so it is never dropped between the server and the renderer.
 	MCPPublished []string `json:"mcp_published,omitempty"`
@@ -54,6 +56,8 @@ type Deployment struct {
 	// Services is the per-service breakdown for multi-service deployments.
 	// Empty for legacy single-container deployments.
 	Services []ServiceView `json:"services,omitempty"`
+	// CommitSHA is the version the app now runs.
+	CommitSHA string `json:"commit_sha,omitempty"`
 }
 
 // ServiceView is the per-service entry returned in API responses.
@@ -105,6 +109,8 @@ type ErrorDetail struct {
 	Documentation string            `json:"documentation,omitempty"`
 	Logs          string            `json:"logs,omitempty"`
 	UpgradeURL    string            `json:"upgrade_url,omitempty"`
+	// LatestVersion comes with STARTING_VERSION_OUTDATED (DIB-3496).
+	LatestVersion *render.LatestVersion `json:"latest_version,omitempty"`
 }
 
 // ValidationError represents a validation error detail
@@ -182,6 +188,18 @@ type Options struct {
 	// --skip-review has to travel with the request or the upload would be
 	// refused by the check the flag was meant to skip.
 	SkipReview bool
+
+	// StartingVersion is the version of the app's code this copy started
+	// from; the server refuses the deploy when it is not the latest one
+	// (DIB-3497). Empty when nobody knows.
+	StartingVersion string
+	// ForceOverwrite skips that check and replaces the newer version. Only
+	// after a person confirmed it (checked by the caller).
+	ForceOverwrite bool
+	// Files, when non-nil, is the whole list of files to archive, relative to
+	// Path with forward slashes: a linked folder sends what git would commit,
+	// so .gitignore holds for an upload too.
+	Files []string
 }
 
 // excludedPaths are paths that should not be included in the archive
@@ -249,7 +267,7 @@ func Run(opts Options, r render.Renderer) (*DeployResponse, error) {
 		return nil, err
 	}
 
-	archive, err := createArchive(absPath)
+	archive, err := createArchive(absPath, opts.Files)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create archive: %w", err)
 	}
@@ -275,7 +293,9 @@ func Run(opts Options, r render.Renderer) (*DeployResponse, error) {
 // entirely, never written to the archive. This prevents accidental packaging
 // of host files and also avoids tripping the backend's archive-safety check,
 // which rejects any symlink target containing "..".
-func createArchive(dir string) ([]byte, error) {
+//
+// A non-nil files limits the archive to those paths and their folders.
+func createArchive(dir string, files []string) ([]byte, error) {
 	var buf bytes.Buffer
 	gzw := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gzw)
@@ -291,6 +311,7 @@ func createArchive(dir string) ([]byte, error) {
 		rootAbs = resolved
 	}
 
+	only := pathsAndParents(files)
 	var skipped []string
 
 	walkErr := filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
@@ -306,6 +327,13 @@ func createArchive(dir string) ([]byte, error) {
 
 		// Skip root directory
 		if relPath == "." {
+			return nil
+		}
+
+		if only != nil && !only[filepath.ToSlash(relPath)] {
+			if info.IsDir() {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 
@@ -409,6 +437,21 @@ func createArchive(dir string) ([]byte, error) {
 	}
 
 	return buf.Bytes(), nil
+}
+
+// pathsAndParents is the set of files and every folder above them; nil for
+// nil, meaning no limit.
+func pathsAndParents(files []string) map[string]bool {
+	if files == nil {
+		return nil
+	}
+	set := make(map[string]bool, len(files))
+	for _, f := range files {
+		for p := f; p != "." && p != "/" && !set[p]; p = pathpkg.Dir(p) {
+			set[p] = true
+		}
+	}
+	return set
 }
 
 // archiveSymlink handles a single symlink encountered during the walk.
@@ -617,6 +660,10 @@ func upload(opts Options, archive []byte, appName string, r render.Renderer, com
 	}
 	_ = writeField("app_name", appName)
 	_ = writeField("commit_message", opts.Message)
+	_ = writeField("base_sha", opts.StartingVersion)
+	if opts.ForceOverwrite {
+		_ = writeField("force_overwrite", "true")
+	}
 	// Env file is the base layer; -e flags override individual keys. Already
 	// validated in Run, so an error here is not expected, but handle it.
 	envMap, err := MergeEnvFileAndFlags(opts.EnvFile, opts.Env)
@@ -729,11 +776,13 @@ func upload(opts Options, archive []byte, appName string, r render.Renderer, com
 			res := &render.DeployResult{
 				Status: deployResp.Status,
 				Deployment: render.ResultDeployment{
-					ID:     deployResp.Deployment.ID,
-					Alias:  deployResp.Deployment.Alias,
-					URL:    deployResp.Deployment.URL,
-					Status: deployResp.Deployment.Status,
+					ID:        deployResp.Deployment.ID,
+					Alias:     deployResp.Deployment.Alias,
+					URL:       deployResp.Deployment.URL,
+					Status:    deployResp.Deployment.Status,
+					CommitSHA: deployResp.Deployment.CommitSHA,
 				},
+				VCSCommit:       deployResp.VCSCommit,
 				MCPPublished:    deployResp.MCPPublished,
 				MCPNotice:       deployResp.MCPNotice,
 				MCPWithdrawn:    deployResp.MCPWithdrawn,
@@ -783,6 +832,7 @@ func upload(opts Options, archive []byte, appName string, r render.Renderer, com
 					Logs:          errResp.Error.Logs,
 					Documentation: errResp.Error.Documentation,
 					UpgradeURL:    errResp.Error.UpgradeURL,
+					LatestVersion: errResp.Error.LatestVersion,
 				},
 				StatusCode: resp.StatusCode,
 			},

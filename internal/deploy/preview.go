@@ -115,7 +115,7 @@ func Preview(opts PreviewOptions) (*PreviewResponse, error) {
 		return nil, err
 	}
 
-	archive, err := createArchive(absPath)
+	archive, err := createArchive(absPath, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create archive: %w", err)
 	}
