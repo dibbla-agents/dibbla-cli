@@ -119,8 +119,8 @@ func Preview(opts PreviewOptions) (*PreviewResponse, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to create archive: %w", err)
 	}
-	if len(archive) > 50*1024*1024 {
-		return nil, fmt.Errorf("archive size (%d MB) exceeds 50 MB limit", len(archive)/(1024*1024))
+	if err := checkArchiveSize(archive, maxArchive); err != nil {
+		return nil, err
 	}
 
 	alias := filepath.Base(absPath)

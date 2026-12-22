@@ -254,8 +254,8 @@ func Run(opts Options, r render.Renderer) (*DeployResponse, error) {
 		return nil, fmt.Errorf("failed to create archive: %w", err)
 	}
 
-	if len(archive) > 50*1024*1024 {
-		return nil, fmt.Errorf("archive size (%d MB) exceeds 50 MB limit", len(archive)/(1024*1024))
+	if err := checkArchiveSize(archive, maxArchive); err != nil {
+		return nil, err
 	}
 
 	appName := filepath.Base(absPath)
