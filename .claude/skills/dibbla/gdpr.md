@@ -41,6 +41,7 @@ Facts you can quote to a customer today. Nothing here is aspirational.
 | **Where the data is** | Compute, databases, object storage and backups run on Hetzner in **Germany (Nuremberg) and Finland (Helsinki)**. Cloudflare terminates TLS at the edge, so traffic passes through it in transit. Stripe (Ireland) sees billing data for *your* account, never your end users. |
 | **Who else can see it** | Dibbla's sub-processors, each with the condition under which it applies, are published at `dibbla.com/subprocessors`. In short: Hetzner (hosting, Germany and Finland), Cloudflare (edge, TLS) and Brevo (the platform's e-mail, France) always; Google or Microsoft only for whoever signs in with them, and they see only e-mail address and name; Stripe only for your own paid plan; and an AI model provider — Anthropic, OpenAI or Berget AI (Sweden) — **only when you switch an AI feature on or your application calls a model through the AI gateway**, and then only the provider of the model called. Nothing goes to a model provider by default. |
 | **Logs** | Everything your app writes to stdout lands in the platform's log store together with the platform's own logs. **Production retention is 180 days.** Platform log lines identify people by `user_id` and `org_id`, not by e-mail address. Prompts and responses through the AI gateway are kept **30 days** and then erased. |
+| **Usage statistics** | Dibbla counts visits to your apps **for you**, as your processor: the number of visits per signed-in person, app and day, for members and customer users, **never which pages**. Without sign-in, only the number of visits. Owners and admins can see it for all apps, developers for the apps they have access to, viewers only for apps they created or are an admin of. Kept **90 days per person** and **13 months as totals per app**. A person's rows are deleted earlier if they leave or are removed from the organisation, stop being a customer user or delete their account; deleting the app or the organisation deletes its statistics. Backup copies age out within 30 days. Dibbla does not use the statistics for its own purposes. |
 | **Deletion at the end** | Deleting an app removes the workload, its volumes, its secrets, its images, its build history and the git repository it deploys from. Deleting the organisation additionally removes every managed database and bucket, normally within minutes. After that a deleted row survives in production backups for **at most 30 days**, and log lines age out with the 180-day retention. |
 | **AI training** | Never. Not on your code, not on your data, not on your customers' data. |
 
@@ -95,8 +96,8 @@ How Dibbla thinks about them:
 - **They are your end users.** You are the controller for their personal data —
   including the sign-in details and access records that let them into your apps —
   and Dibbla processes it as your processor under the same DPA as everything else.
-  Dibbla uses it only to sign them in, keep the platform secure and pass their
-  requests on to you.
+  Dibbla uses it only to sign them in, keep the platform secure, pass their
+  requests on to you and count their visits for your usage statistics.
 - **They are not Dibbla's customers.** They do not accept Dibbla's Terms, and Dibbla
   shows them no Dibbla terms or DPA. The sign-in pages and e-mails (confirm address,
   reset password) carry your app's name, icon, colours, language and texts, with
@@ -105,7 +106,9 @@ How Dibbla thinks about them:
   privacy policy on the sign-in page (`login.terms_url`, `login.privacy_url` in
   `dibbla.yaml`) and what they say is yours to decide; set them and they are shown,
   leave them out and nothing is shown. Your privacy policy should say that sign-in
-  runs on Dibbla as your processor — and on Google or Microsoft if you offer them.
+  runs on Dibbla as your processor — and on Google or Microsoft if you offer them —
+  and that visits per person and day are counted, kept for 90 days, and who in your
+  organisation can see them.
 - **Their requests come to you.** Access, correction and erasure requests are yours
   to answer; one that reaches Dibbla is forwarded to you. `dibbla customer-users
   remove <email>` takes away all their app access in your organisation; the data
@@ -121,7 +124,7 @@ How Dibbla thinks about them:
   and the app the way your customer will.
 
 Put them in your inventory (point 1) as a category of data subject — "customer
-users: name, e-mail, sign-in, the apps they may open" — and in your privacy policy.
+users: name, e-mail, sign-in, the apps they may open, visits per day" — and in your privacy policy.
 
 ## How to use this file
 
@@ -295,7 +298,8 @@ from two years ago are still in the table, and every CSV export ever generated s
 in a bucket. None of it is used, all of it is yours to lose.
 
 **Dibbla does.** Applies its own retention to everything it holds on your behalf —
-logs 180 days, AI prompts and responses 30 days, backups 30 days — and gives you a
+logs 180 days, AI prompts and responses 30 days, usage statistics 90 days per person
+and 13 months as totals, backups 30 days — and gives you a
 scheduled job (`dibbla.yaml` cron) to run your own cleanup. What you keep in your
 own database is your decision; nobody will prompt you about it.
 
