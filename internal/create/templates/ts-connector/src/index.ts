@@ -4,8 +4,7 @@
 // Sign-in, who may call the tools, and the history of calls come from the
 // platform. The code only describes the tools and does the work.
 import * as sdk from '@dibbla/sdk-ts';
-// Use the z that @dibbla/sdk-ts re-exports: the SDK reads Zod 3 schemas, and
-// `npm install zod` would give you Zod 4.
+// The z that @dibbla/sdk-ts re-exports is the Zod 4 the SDK reads schemas with.
 import { z } from '@dibbla/sdk-ts';
 
 // The description and the schemas are what an MCP client shows as the tool's

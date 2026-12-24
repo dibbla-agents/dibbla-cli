@@ -31,7 +31,7 @@ The project is a **standalone Connector**: one service with `mcp: my-tools` and 
 npm install @dibbla/sdk-ts
 ```
 
-**Use the `z` the SDK re-exports** — `import { z } from '@dibbla/sdk-ts'`. The SDK reads Zod 3 schemas; `npm install zod` gives Zod 4, whose schemas it cannot read. The package ships ESM and CommonJS with types.
+**Use the `z` the SDK re-exports** — `import { z } from '@dibbla/sdk-ts'`. From 0.5.0 it is Zod 4, and Zod 3 schemas are refused when the function is created. Give list inputs a `.max()`: an oversized list is then refused before its elements are checked. The package ships ESM and CommonJS with types.
 
 ## 3. Server bootstrap
 
@@ -113,7 +113,7 @@ Wrap the raw shape in `z.object`, return data described by an `output` schema in
 
 ## 8. Gotchas
 
-- **`zod` from npm is Zod 4** — use the SDK's `z`.
+- **SDK below 0.5.0** uses Zod 3, where one large invalid list can run the worker out of memory. A `^0.1.1` range never reaches the fix: run `npm install @dibbla/sdk-ts@^0.5.0`. Most schemas work unchanged; the usual edit is `z.record(value)` → `z.record(z.string(), value)`.
 - **`serverName` ≠ `mcp:`** → the deploy publishes a name no worker registers; `dibbla mcp server <name> --check` shows 0 tools.
 - **A `GRPC_SERVER_ADDRESS` line in `dibbla.yaml`** pins the worker away from its own installation (sdk-go §8 applies verbatim).
 - **`@dibbla-agents/sdk-ts`** is the old package name; its only version cannot connect. Use `@dibbla/sdk-ts` ≥ 0.1.1.
