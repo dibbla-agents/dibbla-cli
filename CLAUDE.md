@@ -246,12 +246,12 @@ finding and cost a long detour to diagnose. This was tried and reverted —
 don't rediscover it.
 
 The cost is that dev machines may run a newer Go than CI. That is fine as long
-as the format gate agrees across both; gofmt 1.25.13 and 1.26.6 were verified
+as the format gate agrees across both; gofmt 1.26.0 and 1.27.5 were verified
 to agree on this tree. Re-check if that gap widens.
 
 The floor is not a free choice — it is pinned by the dependency graph.
-`golang.org/x/crypto` carried 13 CVEs whose fixes all land in versions
-declaring `go 1.25.0`, so 1.24 could not be held without shipping them.
+`golang.org/x/crypto` carried CVEs whose fixes all land in versions
+declaring `go 1.26.0`, so 1.25 could not be held without shipping them.
 Expect the same pressure next time: check what the patched `x/*` modules
 require before assuming the floor can stay put. `govulncheck ./...` is the
 tool to confirm reachability. The PR's dependency gate
