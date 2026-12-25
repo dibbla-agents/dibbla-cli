@@ -3,7 +3,7 @@
   "files": {
     "v1/scopes.json": "sha256:93849eb407723aab8f2d7be7c8e2f0ff4973846162bf9bb2e9acebc89c3ad418",
     "v1/errors.json": "sha256:96894ecac8f283999bc4ce9055ca29189a79f7e0aa2fd79a508cea40e8ff6f92",
-    "v1/capabilities.json": "sha256:8f37df1de909fafc20f287269f597d2f033eb2a10ab463e5a323df7749d28bbb"
+    "v1/capabilities.json": "sha256:9922e3cc40043b61b9b615d4e1c8be340163a9332e4e3fce92a116ff07cfde84"
   },
-  "contract_digest": "sha256:00f16482e613c11ed3da2ee293c9ed876d6ee0906c6c69b6c8a3eb567c8075fc"
+  "contract_digest": "sha256:b3e7b8bbaef1bef263639c1d04a28e7ced7b3981be8045b88e159bd53f95d432"
 }

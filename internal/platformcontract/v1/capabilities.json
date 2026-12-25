@@ -1202,6 +1202,18 @@
       ]
     },
     {
+      "id": "platform.apps.visits_and_ai_cost",
+      "title": "Read who uses the applications and what their AI costs, as the Usage page shows it",
+      "state": "remote-read",
+      "scopes": [
+        "platform:apps:read"
+      ],
+      "auth": "oauth",
+      "mcp_toolset": "/platform",
+      "mcp_tool": "platform_apps",
+      "note": "DIB-3596. platform_apps with view=visits_and_ai_cost: visits, active people and the most active by name, new users, AI cost and calls per application, AI use outside the applications on its own, and the AI balance; for one application or, without an alias, all the person may see. period=week|month|year are the Usage page's own rolling periods, month=YYYY-MM is one calendar month. It reads what the page reads (deploy-api's /usage/overview, /usage/summary and /usage/people, the AI gateway's range report and the balance through auth-service as the person) and holds no rule of its own: owner and admin see every application, a developer the ones they have access to, a viewer only one they created or are admin of. Names and email addresses are personal data; they are read under platform:apps:read, as platform.customer_users.list is, 90 days back at most. Not the CPU and memory of platform.apps.usage. A view of the apps read tool, so the surface grew by zero tools; not on /platform/listed until a reviewed release."
+    },
+    {
       "id": "platform.apps.security_scan",
       "title": "Read complete Security scan findings and report status",
       "state": "remote-read",
