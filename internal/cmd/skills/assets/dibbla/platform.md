@@ -564,9 +564,10 @@ The proxy forwards these to the platform's Google broker, which retrieves a fres
 
 Every request from a signed-in user carries an `auth_token` cookie to your server. It is the user's **app session**: made for your app alone, it lasts at most 24 hours and ends when the user signs out of Dibbla. Use it only to call Dibbla as that user, forwarding it as it is (`Authorization: Bearer <auth_token>`):
 
-- the AI gateway (`https://ai.dibbla.com`, with `X-Dibbla-App`), so the call is the user's and is attributed to your app;
 - running a workflow: `POST https://api.dibbla.com/api/wf/execute/<name>/<urlid>`;
 - calling a connector's function.
+
+For AI calls use the app's own identity instead ([ai-gateway.md](ai-gateway.md), Authentication).
 
 Anything else refuses it — another app, the Dibbla console and the platform API. Never decode it for identity (that is what the `X-User-*` headers are for), and never log, store or send it anywhere else.
 

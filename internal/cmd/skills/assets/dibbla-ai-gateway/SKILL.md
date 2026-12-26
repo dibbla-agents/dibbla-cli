@@ -16,7 +16,7 @@ In return:
 - **Every call is logged.** Every prompt, response, token count, latency, and tool call is recorded against your Dibbla org and is browsable at `https://ai.dibbla.com/console`. You can see exactly what your assistant asked the model and what came back.
 - **Per-user attribution.** The token identifies the user, so the ledger always shows whose call it was.
 
-This skill is for **interactive use from a laptop** — IDEs, terminal assistants, ad-hoc curl. For LLM calls coming from a Dibbla-deployed app (`dibbla deploy`), the `DIBBLA_AI_GATEWAY_URL` env var is already injected into the pod — see the `dibbla` skill's `ai-gateway.md` for that path.
+This skill is for **interactive use from a laptop** — IDEs, terminal assistants, ad-hoc curl. For LLM calls coming from a Dibbla-deployed app (`dibbla deploy`), the `DIBBLA_AI_GATEWAY_URL` env var is already injected into the pod and the app calls with its own identity, not an API token — see the `dibbla` skill's `ai-gateway.md` for that path.
 
 ## The two-line setup
 
