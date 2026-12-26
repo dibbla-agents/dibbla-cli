@@ -28,6 +28,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dibbla-agents/dibbla-cli/internal/accountpaused"
 	"github.com/dibbla-agents/dibbla-cli/internal/platform"
 	"github.com/dibbla-agents/dibbla-cli/internal/platformcontract"
 )
@@ -338,6 +339,9 @@ func putChunk(client *http.Client, token string, plan *uploadPlan, offset int64,
 
 // uploadAdvice turns the byte route's refusal into the sentence a user acts on.
 func uploadAdvice(status int, raw []byte) error {
+	if msg, ok := accountpaused.Explain(raw); ok {
+		return errors.New(msg)
+	}
 	text := uploadErrorText(raw)
 	switch status {
 	case http.StatusUnauthorized:

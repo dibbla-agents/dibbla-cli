@@ -2,12 +2,14 @@ package apps
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/dibbla-agents/dibbla-cli/internal/accountpaused"
 	"github.com/dibbla-agents/dibbla-cli/internal/rolerefusal"
 )
 
@@ -351,6 +353,9 @@ func ListAppsRaw(apiURL, apiToken string) (*DeploymentsListResponse, []byte, err
 	if resp.StatusCode != http.StatusOK {
 		var errResp ErrorResponse
 		if err := json.Unmarshal(body, &errResp); err == nil {
+			if errResp.Error.Code == accountpaused.Code {
+				return nil, nil, errors.New(accountpaused.Message(errResp.Error.Message))
+			}
 			if errResp.Error.Code == rolerefusal.Code {
 				// The message is the whole answer; the envelope after
 				// it would only repeat it as JSON.
@@ -395,6 +400,9 @@ func DeleteApp(apiURL, apiToken, alias string) (*DeleteResponse, error) {
 	if resp.StatusCode != http.StatusOK {
 		var errResp ErrorResponse
 		if err := json.Unmarshal(body, &errResp); err == nil {
+			if errResp.Error.Code == accountpaused.Code {
+				return nil, errors.New(accountpaused.Message(errResp.Error.Message))
+			}
 			if errResp.Error.Code == rolerefusal.Code {
 				// The message is the whole answer; the envelope after
 				// it would only repeat it as JSON.

@@ -94,6 +94,10 @@ func runUpgradeWith(cfg *config.Config, asJSON, open bool, stdout, stderr io.Wri
 	info, err := d.validate(cfg.APIURL, cfg.APIToken, cfg.OrgID)
 	if err != nil {
 		var apiErr *apiclient.APIError
+		if errors.As(err, &apiErr) && apiErr.AccountPaused {
+			fmt.Fprintln(stderr, apiErr.Message)
+			return 3
+		}
 		if errors.As(err, &apiErr) && (apiErr.StatusCode == 401 || apiErr.StatusCode == 403) {
 			fmt.Fprintf(stderr, "Your login is not valid for this organization: %s\nRun 'dibbla login', or 'dibbla org use' to pick another organization.\n", strings.TrimSpace(apiErr.Message))
 			return 3

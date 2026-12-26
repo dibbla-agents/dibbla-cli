@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/dibbla-agents/dibbla-cli/internal/accountpaused"
 	"github.com/dibbla-agents/dibbla-cli/internal/apps"
 	"github.com/dibbla-agents/dibbla-cli/internal/config"
 	"github.com/dibbla-agents/dibbla-cli/internal/platform"
@@ -225,6 +226,9 @@ func reportMirrorError(stderr io.Writer, verb, alias string, err error) int {
 			return se.ExitCode()
 		case se.Code == "ALIAS_EXISTS":
 			fmt.Fprintf(stderr, "%s Another app already mirrors to that repository and branch. Choose another branch with --branch.\n", x)
+			return se.ExitCode()
+		case se.Code == accountpaused.Code:
+			fmt.Fprintf(stderr, "%s %s\n", x, accountpaused.Message(se.Message))
 			return se.ExitCode()
 		case se.Status == 403:
 			fmt.Fprintf(stderr, "%s Only the organization's owners and admins change an app's GitHub mirror.\n", x)

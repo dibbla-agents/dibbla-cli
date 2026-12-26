@@ -309,6 +309,9 @@ func renderInvokeError(err error, server, name string) error {
 	if !errors.As(err, &apiErr) {
 		return err
 	}
+	if apiErr.AccountPaused {
+		return failWithStatus(apiErr.StatusCode, "%s", apiErr.Message)
+	}
 	msg, code := slimError(apiErr)
 	switch apiErr.StatusCode {
 	case 404:
@@ -347,6 +350,9 @@ func renderExposeError(err error, server, name string) error {
 	var apiErr *apiclient.APIError
 	if !errors.As(err, &apiErr) {
 		return err
+	}
+	if apiErr.AccountPaused {
+		return failWithStatus(apiErr.StatusCode, "%s", apiErr.Message)
 	}
 	msg, code := slimError(apiErr)
 	switch {
