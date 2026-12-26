@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/dibbla-agents/dibbla-cli/internal/accountpaused"
 	"github.com/dibbla-agents/dibbla-cli/internal/apps"
 	"github.com/dibbla-agents/dibbla-cli/internal/config"
 	"github.com/dibbla-agents/dibbla-cli/internal/platform"
@@ -108,6 +109,9 @@ func reportSourceError(stderr io.Writer, alias string, err error) int {
 			return se.ExitCode()
 		case se.Code == "GITHUB_REPO_UNREACHABLE" || se.Code == "CODE_SOURCE_UNAVAILABLE":
 			fmt.Fprintf(stderr, "%s %s\n", x, se.Message)
+			return se.ExitCode()
+		case se.Code == accountpaused.Code:
+			fmt.Fprintf(stderr, "%s %s\n", x, accountpaused.Message(se.Message))
 			return se.ExitCode()
 		case se.Status == 403:
 			fmt.Fprintf(stderr, "%s Only the organization's owners and admins change an app's code source.\n", x)

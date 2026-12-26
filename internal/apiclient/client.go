@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"os"
 	"strings"
+
+	"github.com/dibbla-agents/dibbla-cli/internal/accountpaused"
 )
 
 // APIError represents an HTTP error response from the API.
@@ -15,6 +17,9 @@ type APIError struct {
 	StatusCode int
 	Message    string
 	Headers    http.Header
+	// AccountPaused: Dibbla has paused the organization's account, and
+	// Message is the whole sentence to print.
+	AccountPaused bool
 }
 
 func (e *APIError) Error() string {
@@ -134,6 +139,9 @@ func (c *Client) doWithHeaders(method, path string, body interface{}, extra map[
 
 	if resp.StatusCode >= 400 {
 		msg := string(respBody)
+		if paused, ok := accountpaused.Explain(respBody); ok {
+			return nil, &APIError{StatusCode: resp.StatusCode, Message: paused, Headers: resp.Header, AccountPaused: true}
+		}
 		if resp.StatusCode == 401 || resp.StatusCode == 403 {
 			if hint := AuthShadowHint(); hint != "" {
 				msg = strings.TrimRight(msg, "\n") + "\n  " + hint
@@ -228,6 +236,9 @@ func ValidateTokenDetailed(baseURL, token, orgID string) (*ValidateInfo, error) 
 		return info, nil
 	}
 	body, _ := io.ReadAll(resp.Body)
+	if paused, ok := accountpaused.Explain(body); ok {
+		return nil, &APIError{StatusCode: resp.StatusCode, Message: paused, AccountPaused: true}
+	}
 	msg := strings.TrimSpace(string(body))
 	if msg == "" {
 		switch resp.StatusCode {

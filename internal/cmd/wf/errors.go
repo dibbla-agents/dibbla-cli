@@ -131,6 +131,10 @@ func renderAPIError(err error) error {
 		return err
 	}
 
+	if apiErr.AccountPaused {
+		return errors.New(apiErr.Message)
+	}
+
 	var body errorBody
 	if json.Unmarshal([]byte(apiErr.Message), &body) == nil && len(body.Details) > 0 {
 		return errors.New(renderValidationErrors(body.Error, body.Details))

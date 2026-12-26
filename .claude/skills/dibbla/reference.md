@@ -139,6 +139,11 @@ after someone removed you from an org you had selected, `dibbla org list` still
 works — it deliberately ignores the selection so it can show you what to
 switch to — and flags the stale selection in its output.
 
+`ACCOUNT_PAUSED` on every command means Dibbla has paused the organization's
+account. Nothing is deleted, and neither a new login nor a new API key helps.
+Stop retrying and give the user the link in the message: an owner or admin
+reads the reason there, downloads the organization's data and appeals.
+
 **Agent guidance:** for a user in more than one organization, confirm which one
 before deploying or deleting anything — `dibbla status` prints the active
 organization, and `dibbla org list` shows the alternatives. Prefer `--org <id>`

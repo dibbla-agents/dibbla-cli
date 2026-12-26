@@ -13,6 +13,7 @@ import (
 	"github.com/mattn/go-isatty"
 	"github.com/spf13/cobra"
 
+	"github.com/dibbla-agents/dibbla-cli/internal/accountpaused"
 	"github.com/dibbla-agents/dibbla-cli/internal/applogs"
 	"github.com/dibbla-agents/dibbla-cli/internal/config"
 	"github.com/dibbla-agents/dibbla-cli/internal/platform"
@@ -112,6 +113,9 @@ func runLogs(cmd *cobra.Command, args []string) error {
 			case 401, 403:
 				// A viewer's token is a good token (DIB-1184): what is
 				// missing is the role, and checking the token finds nothing.
+				if msg, ok := accountpaused.Explain([]byte(httpErr.Body)); ok {
+					return errors.New(msg)
+				}
 				if msg, ok := rolerefusal.Explain([]byte(httpErr.Body)); ok {
 					return rolerefusal.Error(msg)
 				}
@@ -178,6 +182,9 @@ func runPodStream(ctx context.Context, apiURL, apiToken, alias string) error {
 			case 401, 403:
 				// A viewer's token is a good token (DIB-1184): what is
 				// missing is the role, and checking the token finds nothing.
+				if msg, ok := accountpaused.Explain([]byte(httpErr.Body)); ok {
+					return errors.New(msg)
+				}
 				if msg, ok := rolerefusal.Explain([]byte(httpErr.Body)); ok {
 					return rolerefusal.Error(msg)
 				}

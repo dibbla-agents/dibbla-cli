@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/dibbla-agents/dibbla-cli/internal/accountpaused"
 	"github.com/dibbla-agents/dibbla-cli/internal/apiclient"
 	"github.com/dibbla-agents/dibbla-cli/internal/config"
 	"github.com/dibbla-agents/dibbla-cli/internal/gitcred"
@@ -323,6 +324,9 @@ func runGitCheckout(dir, ref string, stdout, stderr io.Writer) error {
 // leak across orgs), so from the CLI the most common cause of either is a
 // pinned org that is not the app's — and the fix is dibbla org use.
 func describeCloneAPIError(err *vcs.APIError, cfg *config.Config) string {
+	if msg, ok := accountpaused.Explain([]byte(err.Body)); ok {
+		return msg
+	}
 	switch err.StatusCode {
 	case 401:
 		return "Authentication failed. Your token may be invalid or expired. Try 'dibbla login' again."

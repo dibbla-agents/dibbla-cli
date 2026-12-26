@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/dibbla-agents/dibbla-cli/internal/accountpaused"
 	"github.com/dibbla-agents/dibbla-cli/internal/apps"
 	"github.com/dibbla-agents/dibbla-cli/internal/appusers"
 	"github.com/dibbla-agents/dibbla-cli/internal/config"
@@ -182,7 +183,7 @@ func printAppEnv(stdout io.Writer, apiURL, apiToken, alias string) {
 	fmt.Fprintln(stdout)
 	if err != nil {
 		var statusErr *apps.StatusError
-		if errors.As(err, &statusErr) && statusErr.Status == 403 {
+		if errors.As(err, &statusErr) && statusErr.Status == 403 && statusErr.Code != accountpaused.Code {
 			fmt.Fprintln(stdout, "   Variables and secrets: reading them needs a deploy role (owner, admin, developer)")
 			return
 		}
