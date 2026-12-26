@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/dibbla-agents/dibbla-cli/internal/accountpaused"
 	"github.com/dibbla-agents/dibbla-cli/internal/cfgdir"
 	"github.com/dibbla-agents/dibbla-cli/internal/config"
 	"github.com/dibbla-agents/dibbla-cli/internal/deploy/render"
@@ -72,6 +73,9 @@ func (s startingVersion) settle() (string, *render.APIError) {
 			// better words.
 			return "", nil
 		}
+		if refusal := pausedRefusal(err); refusal != nil {
+			return "", refusal
+		}
 		return "", &render.APIError{Code: render.CodeStartingVersionUnknown, Message: fmt.Sprintf(
 			"Could not check whether someone has deployed %s since your copy was taken (%v), so nothing was deployed. Try again.", s.App, err)}
 	}
@@ -93,6 +97,20 @@ func (s startingVersion) settle() (string, *render.APIError) {
 		return info.LatestSHA, nil
 	}
 	return "", s.unknown(info)
+}
+
+// pausedRefusal is the refusal for an account Dibbla has paused, nil for any
+// other error. Trying again does not help there, so it keeps its own code.
+func pausedRefusal(err error) *render.APIError {
+	var apiErr *vcs.APIError
+	if !errors.As(err, &apiErr) {
+		return nil
+	}
+	msg, paused := accountpaused.Explain([]byte(apiErr.Body))
+	if !paused {
+		return nil
+	}
+	return &render.APIError{Code: accountpaused.Code, Message: msg + " Nothing was deployed."}
 }
 
 func (s startingVersion) unknown(info *vcs.Info) *render.APIError {
