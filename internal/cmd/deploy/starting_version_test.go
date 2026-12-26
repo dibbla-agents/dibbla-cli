@@ -58,6 +58,7 @@ func TestSettleStartingVersion(t *testing.T) {
 		{name: "no such app", err: &vcs.APIError{StatusCode: 404}},
 		{name: "check fails", err: errors.New("timeout"), code: render.CodeStartingVersionUnknown},
 		{name: "check forbidden", err: &vcs.APIError{StatusCode: 403}, code: render.CodeStartingVersionUnknown},
+		{name: "paused account", err: &vcs.APIError{StatusCode: 403, Body: `{"error":{"code":"ACCOUNT_PAUSED","message":"Paused. Appeal: https://app.example/account-paused"}}`}, code: "ACCOUNT_PAUSED"},
 		{name: "overwrite with the name", in: startingVersion{Overwrite: true, Interactive: true, Known: shaA}, info: deployedInfo(), answer: "shop\n", want: shaA, shows: "DANGEROUS"},
 		{name: "overwrite with yes", in: startingVersion{Overwrite: true, Interactive: true}, info: deployedInfo(), answer: "yes\n", code: render.CodeOverwriteNotConfirmed, shows: "Ada Lovelace"},
 		{name: "overwrite with nobody there", in: startingVersion{Overwrite: true}, info: deployedInfo(), answer: "shop\n", code: render.CodeOverwriteNotConfirmed},
