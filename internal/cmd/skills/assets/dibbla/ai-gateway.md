@@ -34,13 +34,10 @@ Why apps should use it:
 
 ## AI outside Dibbla (new organizations)
 
-Until an organization has deployed an app of its own, topped up or bought a plan, only a small part of its Welcome credits, €0.50, works outside Dibbla. After that the call is refused with `402` and `EXTERNAL_AI_LIMIT_REACHED`; the message says why and what to do, and retrying does not help. As outside count:
+A new organization can use only a small part of its Welcome credits, €0.50, outside Dibbla: calls with an API token or the CLI, also when it is a deployed app that holds the token. After that the call is refused with `402` and `EXTERNAL_AI_LIMIT_REACHED`; the message says why and what to do, and retrying does not help.
 
-- calls with an API token, the CLI or a browser session, and workflows started with an API token or the CLI;
-- a deployed app that calls with an API token or its visitor's session. Fix: use the app's own identity, as above;
-- a deployed app that calls with its own identity but was deployed with `--skip-review`, is a template without changes, or is an exact copy of somebody else's code. Fix: deploy it again with the review, or with something of its own in it.
-
-The limit is lifted for good when an app of the organization's own has run for 24 hours. The same three kinds of deploy do not lift it. So do not pass `--skip-review` for a new organization's first app.
+- A deployed app: use the app's own identity, as above. It is not limited to the €0.50.
+- Everything else: deploy an app of the organization's own and let it run for 24 hours, or top up.
 
 ## The `X-Dibbla-App` header (per-app attribution)
 
