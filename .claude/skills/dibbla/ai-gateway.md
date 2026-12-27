@@ -32,6 +32,13 @@ Why apps should use it:
 
 **Do not give a deployed app a `DIBBLA_API_TOKEN` secret for AI calls, and do not forward the visitor's session for them.** Both work, but an API token is a secret that can be used from anywhere, and a session says who is visiting, not which app is calling. A laptop, a script or a server elsewhere uses the user's Dibbla API token, from `https://app.dibbla.com/api-keys`.
 
+## AI outside Dibbla (new organizations)
+
+A new organization can use only a small part of its Welcome credits, €0.50, outside Dibbla: calls with an API token or the CLI, also when it is a deployed app that holds the token. After that the call is refused with `402` and `EXTERNAL_AI_LIMIT_REACHED`; the message says why and what to do, and retrying does not help.
+
+- A deployed app: use the app's own identity, as above. It is not limited to the €0.50.
+- Everything else: deploy an app of the organization's own and let it run for 24 hours, or top up.
+
 ## The `X-Dibbla-App` header (per-app attribution)
 
 When a Dibbla-deployed app calls the gateway, it can identify itself with one extra header:
